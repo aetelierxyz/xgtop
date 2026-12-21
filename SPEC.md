@@ -1,6 +1,6 @@
 # xgtop specification, v0.1.0
 
-Status: definition, revision 2. No implementation until this document is accepted.
+Status: revision 3, accepted. Implementation on the v0.1.0 branch.
 
 ## 1. Scope
 
@@ -327,7 +327,7 @@ xgtop [interval_ms] [options]
 ts,gpu,pci_bus,name,util_pct,enc_pct,dec_pct,vram_used_mib,vram_total_mib,mem_busy_pct,power_w,power_limit_w,temp_c,gr_mhz,sm_mhz,mem_mhz,pstate,fan_pct,pcie_gen,pcie_width,pcie_rx_mbs_20ms,pcie_tx_mbs_20ms,throttle,viol_power_ms,viol_sync_ms,xid_last
 ```
 
-`--once --json`: JSON Lines. First line `{"kind":"host",...}` with the host fields. Then one line per GPU, `{"kind":"gpu",...}`, with the CSV keys, `null` for missing, and a `procs` array of `pid`, `user`, `type`, `vram_mib`, `sm_pct`, `cpu_pct`, `rss_mib`, `command`. The replay backend reads this format.
+`--once --json`: JSON Lines. First line `{"kind":"host",...}` with the host fields. Then one line per GPU, `{"kind":"gpu",...}`, with the CSV keys, `null` for missing, and a `procs` array of `pid`, `user`, `uid`, `type`, `vram_mib`, `sm_pct`, `cpu_pct`, `rss_mib`, `command`. GPU lines add `vendor`, `arch`, `state` (`ok`, `lost`, `unavailable`) and the slow fields: `temp_slow_c`, `temp_shut_c`, `gr_max_mhz`, `sm_max_mhz`, `mem_max_mhz`, `pcie_max_gen`, `pcie_max_width`, `pcie_replay`, `power_default_w`, `power_min_w`, `power_max_w`, `energy_j`, `fan_rpm`, `vf_offset_mhz`, `persistence`, `ecc_uncorrected`. The replay backend reads this format.
 
 Exit codes: 0 ok, 1 runtime or config error, 2 usage error or no terminal for the TUI, 3 no GPU found.
 
@@ -367,7 +367,7 @@ Strategy, from `probe`, first match wins:
 
 | Strategy | Requires | Step up | Step down |
 |---|---|---|---|
-| `locked` | locked graphics clocks writable | raise max locked graphics clock one bin | lower it one bin |
+| `locked` | Volta or newer, `allow_locked = true` in `helper.toml`, locked graphics clocks writable | raise max locked graphics clock one bin | lower it one bin |
 | `offset+power` | VF offset and power limit writable | ladder below | ladder below |
 | `power` | power limit writable | +5 % of default, up to `power_max_w` | −5 % of default, down to `power_min_w` |
 | `none` | nothing writable | `clock control unsupported` | `clock control unsupported` |
@@ -408,7 +408,7 @@ Restore on exit:
 | Library | `libnvidia-ml.so.1` by name. Secure-execution mode makes the loader ignore `LD_*` |
 | Device | addressed by PCI bus through `device_by_pci_bus_id`, unknown bus rejected |
 | Config | `/etc/xgtop/helper.toml`, read only when owned by root and not group or world writable, else defaults. Flat `key = value` lines, hand-written parser |
-| Defaults | `offset_max_mhz = 0`, `offset_min_mhz = -200`, `power_max_w` and `power_min_w` from NVML constraints, `allow_uids = []` |
+| Defaults | `offset_max_mhz = 0`, `offset_min_mhz = -200`, `power_max_w` and `power_min_w` from NVML constraints, `allow_uids = []`, `allow_locked = false`. The locked-clock probe resets locked clocks, so it runs only with `allow_locked = true` and reports `locked=not_probed` otherwise |
 | `probe` | for each control: read the current value, write the same value back, record `ok`, `not_supported` or `no_permission`. Prints strategy, limits and caps |
 | Audit | an `intent` line before each set and a `result` line after: caller UID, bus, action, old and new value. A caller that kills the helper mid-call still leaves `intent` |
 | Baseline files | `/run/xgtop/` mode `0755`, files `0644` via `fchmod`, written to a temporary name and renamed |
@@ -435,7 +435,7 @@ GPUs are numbered 1 to 6 everywhere: panel titles `gpu1`, keys `1` to `6`, `--gp
 | under 26 rows | 2 lines: title, host | none |
 | 26 rows and up | 3 lines: title, OS and versions, host | 1 line |
 
-- Focus view: GPU panel 12 rows, 10 content rows plus borders. The process panel takes the rest: 10 rows, 8 processes, at 80x24 and at 80x26.
+- Focus view: GPU panel 12 rows, 10 content rows plus borders. The process panel takes the rest: 10 rows, the column header and 7 processes, at 80x24 and at 80x26.
 - Inner width at 80 columns is 76. Meter rows use a 30-cell bar and at most 27 columns of detail.
 
 Overview layout for `layout = "auto"`:
@@ -483,7 +483,7 @@ Overview layout for `layout = "auto"`:
   q quit  1-6 gpu  tab view  k kill  +/- clock  = reset  ? help
 ```
 
-Temperature bar: current over the slowdown threshold.
+Temperature bar: current over the slowdown threshold. Row order: meter rows in `metrics` order, then the text rows `clocks`, `pcie`, `throttle`, then `ctl`.
 
 ### 10.4 Overview panel, 53 columns, focused
 
@@ -539,9 +539,9 @@ Modal rule, for every modal: `y` confirms, `n` or `Esc` cancels, all other keys 
 | Targets | `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` |
 | Linking | all Rust code static, glibc dynamic, floor 2.28 via `cargo zigbuild --target <t>.2.28`. NVML by `dlopen` at runtime |
 | Runtime deps | Linux 5.3 or newer, glibc 2.28 or newer, NVIDIA driver with `libnvidia-ml.so.1` |
-| `ci.yml`, every PR and push to `main` | fmt; clippy `-D warnings`; tests with the fake and replay backends on x86_64 and aarch64, on an arm64 runner or under qemu-user; `cargo zigbuild --release` for both targets at `.2.28`; GLIBC check: the highest `GLIBC_` version in `objdump -T` is 2.28 or lower for both binaries; `cargo deb` for both targets; `install.sh` against the built files in a clean container; `--help` and `--version` smoke on both targets; size guard on both stripped binaries, limits set from the first build plus 10 % |
+| `ci.yml`, every PR and push to `main` | fmt; clippy `-D warnings`; tests with the fake and replay backends on GitHub-hosted `ubuntu-24.04` and `ubuntu-24.04-arm`; `cargo zigbuild --release` for both targets at `.2.28`; GLIBC check: the highest `GLIBC_` version in `readelf -W -V` is 2.28 or lower for both binaries; `cargo deb` for both targets; `install.sh` against the built files in `almalinux:8`, glibc 2.28, and the `.deb` in `ubuntu:22.04`; the 6-GPU replay budget; `--help` and `--version` smoke on both targets; size guard on both stripped binaries, limits set from the first build plus 10 % |
 | `release.yml`, on `v*` tags | the `ci.yml` checks, then SHA-256 per file, `SHA256SUMS`, SLSA attestation, GitHub release with `xgtop-<target>`, `xgtop-helper-<target>` and a `.deb` per arch. `-rc.N` tags publish as pre-releases |
-| `install.sh` | as citop: arch detect, checksum, `xgtop` to `~/.local/bin`. Overrides `XGTOP_REPO`, `XGTOP_TAG`, `XGTOP_PREFIX`, `XGTOP_BASE`; `XGTOP_BASE=file://...` is how CI tests it. `--with-helper` with sudo installs the helper, creates group `xgtop`, adds the caller and writes the default `/etc/xgtop/helper.toml` |
+| `install.sh` | as citop: arch detect, checksum, `xgtop` to `~/.local/bin`. Overrides `XGTOP_REPO`, `XGTOP_TAG`, `XGTOP_PREFIX`, `XGTOP_BASE`; `XGTOP_BASE=file://...` is how CI tests it. `--with-helper` with sudo installs the helper to `/usr/local/libexec/xgtop/`, creates group `xgtop`, adds the caller and writes the default `/etc/xgtop/helper.toml` |
 | `.deb` | both binaries. postinst creates group `xgtop` and sets `root:xgtop 4750` on the helper. `helper.toml` is a conffile |
 | Homebrew | tap `aetelierxyz/homebrew-tap`, Linux formula, `xgtop` only. Helper steps printed as a caveat |
 | apt repository | after v0.1.0 |
@@ -553,7 +553,7 @@ Modal rule, for every modal: `y` confirms, `n` or `Esc` cancels, all other keys 
 |---|---|
 | Unit | config parse and validation, PCI bus parse, capability selection, clock ladder with negative offsets and caps, kill sequence against a spawned child, `--once` CSV and JSON, layout breakpoints, hint row widths, citop-style row budget tests |
 | Fake backend | fixtures for 1, 2, 4, 6 GPUs, mixed vendor, a lost GPU, all-`None` samples, a foreign PID namespace |
-| Replay backend | JSON Lines recorded on `ultradian-server` with `xgtop --once --json`, replayed for UI snapshots and the 6-GPU budget. 6-GPU fixtures reuse the recording with new bus ids |
+| Replay backend | JSON Lines recorded on `ultradian-server` with `xgtop --once --json`, replayed for UI snapshots and the 6-GPU budget. 6-GPU fixtures reuse the recording with new bus ids, `scripts/fleet.sh N`. Until the hardware recording exists, `tests/replay/synthetic-1080ti.jsonl` stands in |
 | UI snapshot | ratatui `TestBackend`, 1 to 6 GPUs at 80x24, 80x26, 120x40, 200x50 |
 | Helper | argument parser, `helper.toml` parser, clamp, ladder, ownership and thermal rules behind a mock NVML trait. Setter tests `#[ignore]`, run on hardware with sudo |
 | Hardware | manual, by the user over SSH from the Mac on `ultradian-server`: `cargo test -- --ignored`, then §13 |
@@ -578,7 +578,7 @@ Run on each `v0.1.0-rc.N` on `ultradian-server`. `v0.1.0` is tagged only after a
 8. Quitting after a change prompts restore. Closing the SSH session restores. After `kill -9` of xgtop, the next start warns `clock changes active` and `xgtop --restore` restores.
 9. With another user's CUDA job on the GPU, the helper refuses changes.
 10. Without the helper, clock keys report `helper not installed` and nothing else changes.
-11. `sudo strace -f -u <user> -o /tmp/xgtop.trace xgtop`: no network syscalls from xgtop; `execve` only for xgtop and, after a clock key, `xgtop-helper`; the only socket is the helper's `AF_UNIX` connection to `/dev/log`.
+11. `sudo strace -f -u <user> -o /tmp/xgtop.trace xgtop`: no `AF_INET`, `AF_INET6` or `AF_PACKET` sockets; `execve` only for xgtop and, after a clock key, `xgtop-helper`; `AF_UNIX` only for crossterm's resize `socketpair`, the helper's connection to `/dev/log` and any NVML connection to `nvidia-persistenced`.
 12. `scripts/budget.sh` results meet §5 for 1 GPU on hardware and 6 GPUs with replay. Numbers recorded in README.
 13. Replay snapshots for 2 to 6 GPUs match at every §10 size, `--gpu 2` selects one GPU, and a lost GPU renders `lost`.
 14. The rc artifacts install and run through `install.sh`, the `.deb` and `cargo install ... xgtop`.
