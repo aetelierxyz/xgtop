@@ -6,7 +6,10 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Padding, Paragraph};
 
-use super::{BAD, COMPACT_ROWS, CYAN, DIM, KEY, LABEL, Overview, WARN, bar_width, heat, inner_width, overview_layout};
+use super::{
+    BAD, COMPACT_ROWS, CYAN, DIM, KEY, LABEL, Overview, WARN, bar_width, heat, inner_width,
+    overview_layout,
+};
 use crate::app::App;
 use crate::fmt;
 use crate::model::{GpuProcess, Metric, Sample, throttle};
@@ -26,15 +29,18 @@ fn pct(v: Option<u32>) -> String {
 }
 
 fn pct4(v: Option<u16>) -> String {
-    v.map(|p| format!("{p:>3}%")).unwrap_or_else(|| " -- ".into())
+    v.map(|p| format!("{p:>3}%"))
+        .unwrap_or_else(|| " -- ".into())
 }
 
 fn watts(mw: Option<u32>) -> String {
-    mw.map(|m| fmt::watts(m).to_string()).unwrap_or_else(|| "--".into())
+    mw.map(|m| fmt::watts(m).to_string())
+        .unwrap_or_else(|| "--".into())
 }
 
 fn mbs(kbs: Option<u32>) -> String {
-    kbs.map(|k| (k / 1000).to_string()).unwrap_or_else(|| "--".into())
+    kbs.map(|k| (k / 1000).to_string())
+        .unwrap_or_else(|| "--".into())
 }
 
 fn link(g: Option<u32>, w: Option<u32>) -> String {
@@ -143,7 +149,11 @@ fn throttle_spans(s: &Sample) -> Vec<Span<'static>> {
         None => Span::raw("--"),
     };
     let xid = match s.xid_last {
-        Some(x) => format!("{} {}", x.code, fmt::age(now_unix().saturating_sub(x.at_unix))),
+        Some(x) => format!(
+            "{} {}",
+            x.code,
+            fmt::age(now_unix().saturating_sub(x.at_unix))
+        ),
         None => "--".into(),
     };
     let rest = format!(
@@ -153,7 +163,11 @@ fn throttle_spans(s: &Sample) -> Vec<Span<'static>> {
         xid,
         fmt::opt(s.ecc_volatile)
     );
-    let xid_style = if s.xid_last.is_some() { BAD } else { Style::new() };
+    let xid_style = if s.xid_last.is_some() {
+        BAD
+    } else {
+        Style::new()
+    };
     vec![reasons, Span::styled(rest, xid_style)]
 }
 
@@ -172,7 +186,11 @@ fn ctl_spans(app: &App, i: usize) -> Vec<Span<'static>> {
             Some(Ok(p)) => p.strategy.key().to_string(),
         }
     };
-    let star = if g.is_some_and(|g| g.clock.baseline) { "*" } else { "" };
+    let star = if g.is_some_and(|g| g.clock.baseline) {
+        "*"
+    } else {
+        ""
+    };
     let off = s
         .vf_offset_mhz
         .map(|v| format!("{v:+}"))
@@ -354,7 +372,10 @@ pub fn focus(frame: &mut Frame, app: &App, body: Rect, now: Instant) -> Option<R
         app,
         i,
         now,
-        format!("gpu{} {} {} {}", info.number, info.name, info.bus, info.arch),
+        format!(
+            "gpu{} {} {} {}",
+            info.number, info.name, info.bus, info.arch
+        ),
     );
     frame.render_widget(Paragraph::new(rows).block(block(t, DIM)), ga);
     if info.shows(Metric::Procs) && pa.height >= 3 {
@@ -369,7 +390,12 @@ fn compact(frame: &mut Frame, app: &App, i: usize, area: Rect, now: Instant) {
     let info = &app.gpus[i];
     let focused = i == app.cursor;
     let mark = if focused { "> " } else { "" };
-    let t = title(app, i, now, format!("{mark}gpu{} {} {}", info.number, info.name, info.bus));
+    let t = title(
+        app,
+        i,
+        now,
+        format!("{mark}gpu{} {} {}", info.number, info.name, info.bus),
+    );
     let border = if focused { CYAN } else { DIM };
     let inner = inner_width(area.width) as usize;
     let lines = match app.gpu(i).map(|g| &g.state) {
@@ -391,14 +417,20 @@ fn compact(frame: &mut Frame, app: &App, i: usize, area: Rect, now: Instant) {
             vec![
                 Line::from(r1),
                 pairs(&[
-                    ("power", format!("{}/{} W", watts(s.power_mw), watts(s.power_limit_mw))),
+                    (
+                        "power",
+                        format!("{}/{} W", watts(s.power_mw), watts(s.power_limit_mw)),
+                    ),
                     ("temp", format!("{} C", fmt::opt(s.temp_c))),
                     ("fan", pct(s.fan())),
                     ("gr", fmt::opt(s.clk_gr)),
                 ]),
                 pairs(&[
                     ("pcie", link(s.pcie_gen, s.pcie_width)),
-                    ("rx", format!("{} tx {} MB/s", mbs(s.pcie_rx_kbs), mbs(s.pcie_tx_kbs))),
+                    (
+                        "rx",
+                        format!("{} tx {} MB/s", mbs(s.pcie_rx_kbs), mbs(s.pcie_tx_kbs)),
+                    ),
                     ("thr", fmt::trunc(&thr, 16)),
                     ("", pstate(s.pstate)),
                 ]),
@@ -451,7 +483,13 @@ fn gpu_line(app: &App, i: usize, now: Instant, width: usize) -> Line<'static> {
     Line::styled(fmt::trunc(&text, width), style)
 }
 
-pub fn overview(frame: &mut Frame, app: &App, body: Rect, height: u16, now: Instant) -> Option<Rect> {
+pub fn overview(
+    frame: &mut Frame,
+    app: &App,
+    body: Rect,
+    height: u16,
+    now: Instant,
+) -> Option<Rect> {
     let n = app.gpus.len();
     if n == 0 || body.height == 0 {
         return None;
@@ -462,10 +500,13 @@ pub fn overview(frame: &mut Frame, app: &App, body: Rect, height: u16, now: Inst
             let grid_h = (rows * COMPACT_ROWS).min(body.height);
             let [grid, rest] =
                 Layout::vertical([Constraint::Length(grid_h), Constraint::Min(0)]).areas(body);
-            let row_areas = Layout::vertical(vec![Constraint::Length(COMPACT_ROWS); rows as usize]).split(grid);
+            let row_areas =
+                Layout::vertical(vec![Constraint::Length(COMPACT_ROWS); rows as usize]).split(grid);
             let mut last = None;
             for (r, ra) in row_areas.iter().enumerate() {
-                let cells = Layout::horizontal(vec![Constraint::Ratio(1, cols as u32); cols as usize]).split(*ra);
+                let cells =
+                    Layout::horizontal(vec![Constraint::Ratio(1, cols as u32); cols as usize])
+                        .split(*ra);
                 for (c, cell) in cells.iter().enumerate() {
                     let i = r * cols as usize + c;
                     if i >= n {
@@ -489,7 +530,9 @@ pub fn overview(frame: &mut Frame, app: &App, body: Rect, height: u16, now: Inst
                 Constraint::Min(0),
             ])
             .areas(body);
-            let lines: Vec<Line> = (0..n).map(|i| gpu_line(app, i, now, la.width as usize)).collect();
+            let lines: Vec<Line> = (0..n)
+                .map(|i| gpu_line(app, i, now, la.width as usize))
+                .collect();
             frame.render_widget(Paragraph::new(lines), la);
             if procs_ok && rest.height >= 4 {
                 proc_panel(frame, app, app.cursor, rest, false);

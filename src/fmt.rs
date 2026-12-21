@@ -1,21 +1,5 @@
 pub const UNITS: [&str; 7] = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
 
-pub fn bytes(n: u64) -> String {
-    let mut i = 0usize;
-    let mut v = n;
-    while v >= 1024 && i < UNITS.len() - 1 {
-        v /= 1024;
-        i += 1;
-    }
-    if i == 0 {
-        return format!("{n} B");
-    }
-    let scale = 1u64 << (10 * i as u32);
-    let whole = n / scale;
-    let tenth = (n % scale) * 10 / scale;
-    format!("{whole}.{tenth} {}", UNITS[i])
-}
-
 fn unit_for(n: u64) -> usize {
     let mut i = 0usize;
     let mut v = n;
@@ -119,13 +103,6 @@ pub fn age(secs: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn bytes_scales_and_keeps_one_decimal() {
-        assert_eq!(bytes(0), "0 B");
-        assert_eq!(bytes(1536), "1.5 KiB");
-        assert_eq!(bytes(3_967_889_408), "3.6 GiB");
-    }
 
     #[test]
     fn ratio_bytes_shares_the_unit_of_the_larger_value() {

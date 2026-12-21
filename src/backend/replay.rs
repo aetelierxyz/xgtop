@@ -4,8 +4,8 @@ use serde_json::Value;
 
 use super::{BackendError, BackendVersion, GpuBackend, GpuDevice};
 use crate::model::{
-    Arch, Caps, ClockState, DeviceIdentity, GpuEvent, GpuProcess, MetricSet, PciBus, ProcKind, Sample, Vendor, Xid,
-    throttle,
+    Arch, Caps, ClockState, DeviceIdentity, GpuEvent, GpuProcess, MetricSet, PciBus, ProcKind,
+    Sample, Vendor, Xid, throttle,
 };
 
 #[derive(Clone, Debug)]
@@ -35,7 +35,9 @@ fn u64f(v: &Value, k: &str) -> Option<u64> {
 }
 
 fn i32f(v: &Value, k: &str) -> Option<i32> {
-    v.get(k)?.as_i64().map(|x| x.clamp(i32::MIN as i64, i32::MAX as i64) as i32)
+    v.get(k)?
+        .as_i64()
+        .map(|x| x.clamp(i32::MIN as i64, i32::MAX as i64) as i32)
 }
 
 fn strf(v: &Value, k: &str) -> Option<String> {
@@ -43,7 +45,9 @@ fn strf(v: &Value, k: &str) -> Option<String> {
 }
 
 fn milli(v: &Value, k: &str) -> Option<u32> {
-    v.get(k)?.as_f64().map(|x| (x * 1000.0).round().max(0.0) as u32)
+    v.get(k)?
+        .as_f64()
+        .map(|x| (x * 1000.0).round().max(0.0) as u32)
 }
 
 fn mib(v: &Value, k: &str) -> Option<u64> {
@@ -52,7 +56,12 @@ fn mib(v: &Value, k: &str) -> Option<u64> {
 
 fn throttle_mask(s: &str) -> u64 {
     s.split('+')
-        .filter_map(|n| throttle::NAMES.iter().find(|(_, name)| *name == n).map(|(b, _)| *b))
+        .filter_map(|n| {
+            throttle::NAMES
+                .iter()
+                .find(|(_, name)| *name == n)
+                .map(|(b, _)| *b)
+        })
         .fold(0, |a, b| a | b)
 }
 
@@ -137,7 +146,8 @@ impl ReplayBackend {
             if line.trim().is_empty() {
                 continue;
             }
-            let v: Value = serde_json::from_str(line).map_err(|e| format!("line {}: {e}", n + 1))?;
+            let v: Value =
+                serde_json::from_str(line).map_err(|e| format!("line {}: {e}", n + 1))?;
             match v.get("kind").and_then(Value::as_str) {
                 Some("host") => {
                     if version == BackendVersion::default() {
@@ -177,7 +187,9 @@ impl ReplayBackend {
                                     subsystem: None,
                                     uuid: format!("replay-{bus}"),
                                     name: strf(&v, "name").unwrap_or_else(|| "replay".into()),
-                                    arch: strf(&v, "arch").and_then(|a| Arch::parse(&a)).unwrap_or(Arch::Unknown),
+                                    arch: strf(&v, "arch")
+                                        .and_then(|a| Arch::parse(&a))
+                                        .unwrap_or(Arch::Unknown),
                                     index,
                                 },
                                 frames: vec![frame],
@@ -314,7 +326,11 @@ mod tests {
     #[test]
     fn frames_cycle_and_a_lost_state_replays_as_lost() {
         let mut text = recording(1);
-        let lost = text.lines().nth(1).unwrap().replace("\"state\":\"ok\"", "\"state\":\"lost\"");
+        let lost = text
+            .lines()
+            .nth(1)
+            .unwrap()
+            .replace("\"state\":\"ok\"", "\"state\":\"lost\"");
         text.push_str(&lost);
         text.push('\n');
         let b = ReplayBackend::parse(&text).unwrap();
@@ -322,19 +338,33 @@ mod tests {
         let mut d = b.open(id).unwrap();
         let mut s = Sample::default();
         assert!(d.sample(MetricSet::FAST, &mut s).is_ok());
-        assert_eq!(d.sample(MetricSet::FAST, &mut s), Err(BackendError::GpuLost));
+        assert_eq!(
+            d.sample(MetricSet::FAST, &mut s),
+            Err(BackendError::GpuLost)
+        );
     }
 
     #[test]
     fn throttle_names_map_back_to_bits() {
         assert_eq!(throttle_mask("none"), 0);
-        assert_eq!(throttle_mask("sw-power+hw-slow"), throttle::SW_POWER | throttle::HW_SLOW);
+        assert_eq!(
+            throttle_mask("sw-power+hw-slow"),
+            throttle::SW_POWER | throttle::HW_SLOW
+        );
     }
 
     #[test]
     fn garbage_is_rejected_with_a_line_number() {
-        assert_eq!(ReplayBackend::parse("{\"kind\":\"x\"}").err().unwrap(), "line 1: unknown kind");
-        assert!(ReplayBackend::parse("not json").err().unwrap().starts_with("line 1:"));
+        assert_eq!(
+            ReplayBackend::parse("{\"kind\":\"x\"}").err().unwrap(),
+            "line 1: unknown kind"
+        );
+        assert!(
+            ReplayBackend::parse("not json")
+                .err()
+                .unwrap()
+                .starts_with("line 1:")
+        );
         assert_eq!(ReplayBackend::parse("").err().unwrap(), "no gpu lines");
     }
 }

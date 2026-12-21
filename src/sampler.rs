@@ -145,13 +145,16 @@ impl Sampler {
             return MetricSet::ALL;
         }
         let mut set = MetricSet::FAST;
-        if r % 2 == 0 {
+        if r.is_multiple_of(2) {
             set = set.with(MetricSet::EVERY2);
-            if self.last_pcie.is_none_or(|t| now.duration_since(t) >= PCIE_GAP) {
+            if self
+                .last_pcie
+                .is_none_or(|t| now.duration_since(t) >= PCIE_GAP)
+            {
                 set = set.with(MetricSet::PCIE);
             }
         }
-        if r % 10 == 0 {
+        if r.is_multiple_of(10) {
             set = set.with(MetricSet::EVERY10);
         }
         set
@@ -189,7 +192,9 @@ impl Sampler {
                 });
             for e in events {
                 match e {
-                    GpuEvent::Xid(code) => self.messages.push(format!("gpu{} xid {code}", slot.number)),
+                    GpuEvent::Xid(code) => {
+                        self.messages.push(format!("gpu{} xid {code}", slot.number))
+                    }
                 }
             }
             match res {
@@ -262,7 +267,9 @@ impl Sampler {
     pub fn probe(&mut self, i: usize) {
         let bus = self.slots[i].bus;
         let res = match self.helper_call(&["probe".into(), bus.to_string()], HELPER_TIMEOUT) {
-            Ok(r @ Reply::Ok(_)) => clock::parse_probe(&r).ok_or_else(|| "helper: unreadable probe".to_string()),
+            Ok(r @ Reply::Ok(_)) => {
+                clock::parse_probe(&r).ok_or_else(|| "helper: unreadable probe".to_string())
+            }
             Ok(Reply::Err(code, text)) => Err(helper_text(&code, &text)),
             Err(e) => Err(e),
         };
@@ -311,7 +318,9 @@ impl Sampler {
                 self.messages.push(msg);
                 self.refresh_ctl(i);
             }
-            Ok(Reply::Err(code, text)) => self.messages.push(format!("gpu{n} clock: {}", helper_text(&code, &text))),
+            Ok(Reply::Err(code, text)) => self
+                .messages
+                .push(format!("gpu{n} clock: {}", helper_text(&code, &text))),
             Err(e) => self.messages.push(format!("gpu{n} clock: {e}")),
         }
     }
@@ -341,7 +350,8 @@ impl Sampler {
                 true
             }
             Ok(Reply::Err(code, text)) => {
-                self.messages.push(format!("gpu{n} restore: {}", helper_text(&code, &text)));
+                self.messages
+                    .push(format!("gpu{n} restore: {}", helper_text(&code, &text)));
                 false
             }
             Err(e) => {
@@ -407,7 +417,8 @@ impl Sampler {
             };
             match cmd {
                 Command::Refresh => next = Instant::now(),
-                Command::Probe(i) | Command::Clock(i, _) | Command::Restore(i) if !self.set_busy(i) => {}
+                Command::Probe(i) | Command::Clock(i, _) | Command::Restore(i)
+                    if !self.set_busy(i) => {}
                 Command::Probe(i) => {
                     if !self.publish(&tx, wake) {
                         return;
@@ -449,7 +460,12 @@ impl Sampler {
         }
     }
 
-    pub fn spawn(self, tx: Sender<Snapshot>, rx: Receiver<Command>, wake: RawFd) -> std::io::Result<JoinHandle<()>> {
+    pub fn spawn(
+        self,
+        tx: Sender<Snapshot>,
+        rx: Receiver<Command>,
+        wake: RawFd,
+    ) -> std::io::Result<JoinHandle<()>> {
         std::thread::Builder::new()
             .name("sampler".into())
             .spawn(move || self.run(tx, rx, wake))
@@ -488,7 +504,15 @@ mod tests {
     }
 
     fn sampler(b: &FakeBackend) -> Sampler {
-        Sampler::new(slots(b), None, None, Duration::from_millis(100), false, true, &[])
+        Sampler::new(
+            slots(b),
+            None,
+            None,
+            Duration::from_millis(100),
+            false,
+            true,
+            &[],
+        )
     }
 
     #[test]
@@ -513,7 +537,10 @@ mod tests {
 
     #[test]
     fn a_round_fills_samples_and_processes() {
-        let b = FakeBackend::new(vec![gtx1080ti("0000:01:00.0", 0), gtx1080ti("0000:02:00.0", 1)]);
+        let b = FakeBackend::new(vec![
+            gtx1080ti("0000:01:00.0", 0),
+            gtx1080ti("0000:02:00.0", 1),
+        ]);
         let mut s = sampler(&b);
         s.round();
         let snap = s.snapshot();
@@ -547,17 +574,34 @@ mod tests {
         let mut s = sampler(&b);
         s.probe(0);
         let snap = s.snapshot();
-        assert_eq!(snap.gpus[0].clock.probe, Some(Err("helper not installed".into())));
+        assert_eq!(
+            snap.gpus[0].clock.probe,
+            Some(Err("helper not installed".into()))
+        );
         s.apply(0, Action::Power(260_000));
-        assert_eq!(s.snapshot().messages, vec!["gpu1 clock: helper not installed".to_string()]);
+        assert_eq!(
+            s.snapshot().messages,
+            vec!["gpu1 clock: helper not installed".to_string()]
+        );
         assert!(!s.restore(0, Duration::from_secs(1)));
     }
 
     #[test]
     fn baselines_from_an_earlier_session_mark_the_gpu() {
-        let b = FakeBackend::new(vec![gtx1080ti("0000:01:00.0", 0), gtx1080ti("0000:02:00.0", 1)]);
+        let b = FakeBackend::new(vec![
+            gtx1080ti("0000:01:00.0", 0),
+            gtx1080ti("0000:02:00.0", 1),
+        ]);
         let bus = PciBus::parse("0000:02:00.0").unwrap();
-        let mut s = Sampler::new(slots(&b), None, None, Duration::from_millis(100), false, true, &[bus]);
+        let mut s = Sampler::new(
+            slots(&b),
+            None,
+            None,
+            Duration::from_millis(100),
+            false,
+            true,
+            &[bus],
+        );
         let snap = s.snapshot();
         assert!(!snap.gpus[0].clock.baseline);
         assert!(snap.gpus[1].clock.baseline);

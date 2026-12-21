@@ -161,7 +161,12 @@ struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
-    fn err<T>(&self, span: std::ops::Range<usize>, key: &str, msg: impl Into<String>) -> Result<T, ConfigError> {
+    fn err<T>(
+        &self,
+        span: std::ops::Range<usize>,
+        key: &str,
+        msg: impl Into<String>,
+    ) -> Result<T, ConfigError> {
         Err(ConfigError {
             path: self.path.to_string(),
             line: Some(line_of(self.text, span.start)),
@@ -214,7 +219,13 @@ pub fn parse(text: &str, path: &str) -> Result<Config, ConfigError> {
             cfg.mode = match m.get_ref().as_str() {
                 "auto" => Mode::Auto,
                 "manual" => Mode::Manual,
-                other => return cx.err(m.span(), "mode", format!("expected auto or manual, got {other:?}")),
+                other => {
+                    return cx.err(
+                        m.span(),
+                        "mode",
+                        format!("expected auto or manual, got {other:?}"),
+                    );
+                }
             };
         }
         if let Some(i) = g.interval_ms {
@@ -236,7 +247,13 @@ pub fn parse(text: &str, path: &str) -> Result<Config, ConfigError> {
                 "auto" => LayoutMode::Auto,
                 "stack" => LayoutMode::Stack,
                 "line" => LayoutMode::Line,
-                other => return cx.err(l.span(), "layout", format!("expected auto, stack or line, got {other:?}")),
+                other => {
+                    return cx.err(
+                        l.span(),
+                        "layout",
+                        format!("expected auto, stack or line, got {other:?}"),
+                    );
+                }
             };
         }
         if let Some(h) = g.host {
@@ -254,7 +271,13 @@ pub fn parse(text: &str, path: &str) -> Result<Config, ConfigError> {
             cfg.kill_signal = match s.get_ref().as_str() {
                 "TERM" => KillSignal::Term,
                 "KILL" => KillSignal::Kill,
-                other => return cx.err(s.span(), "kill_signal", format!("expected TERM or KILL, got {other:?}")),
+                other => {
+                    return cx.err(
+                        s.span(),
+                        "kill_signal",
+                        format!("expected TERM or KILL, got {other:?}"),
+                    );
+                }
             };
         }
     }
@@ -279,13 +302,23 @@ pub fn parse(text: &str, path: &str) -> Result<Config, ConfigError> {
             Some(a) if a.get_ref() == "auto" => None,
             Some(a) => match Arch::parse(a.get_ref()) {
                 Some(x) if x.vendor() == Some(vendor) => Some(x),
-                _ => return cx.err(a.span(), "arch", format!("unknown {} arch {:?}", vendor.key(), a.get_ref())),
+                _ => {
+                    return cx.err(
+                        a.span(),
+                        "arch",
+                        format!("unknown {} arch {:?}", vendor.key(), a.get_ref()),
+                    );
+                }
             },
         };
         if let Some(b) = g.backend
             && b.get_ref() != vendor.backend()
         {
-            return cx.err(b.span(), "backend", format!("{} needs backend {}", vendor.key(), vendor.backend()));
+            return cx.err(
+                b.span(),
+                "backend",
+                format!("{} needs backend {}", vendor.key(), vendor.backend()),
+            );
         }
         let metrics = match g.metrics {
             None => METRICS.to_vec(),
@@ -293,7 +326,11 @@ pub fn parse(text: &str, path: &str) -> Result<Config, ConfigError> {
                 let mut out = Vec::new();
                 for m in list.into_inner() {
                     let Some(k) = Metric::parse(m.get_ref()) else {
-                        return cx.err(m.span(), "metrics", format!("unknown metric {:?}", m.get_ref()));
+                        return cx.err(
+                            m.span(),
+                            "metrics",
+                            format!("unknown metric {:?}", m.get_ref()),
+                        );
                     };
                     if !out.contains(&k) {
                         out.push(k);
@@ -332,7 +369,9 @@ pub fn toml_str(s: &str) -> String {
             '\\' => out.push_str("\\\\"),
             '\n' => out.push_str("\\n"),
             '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 || c as u32 == 0x7f => out.push_str(&format!("\\u{:04X}", c as u32)),
+            c if (c as u32) < 0x20 || c as u32 == 0x7f => {
+                out.push_str(&format!("\\u{:04X}", c as u32))
+            }
             c => out.push(c),
         }
     }
@@ -363,11 +402,22 @@ pub fn render_manual(cfg: &Config, gpus: &[DetectedGpu<'_>]) -> String {
         s.push_str("\n[[gpu]]\n");
         s.push_str(&format!("pci_bus = \"{}\"\n", id.bus));
         s.push_str(&format!("vendor = \"{}\"\n", id.vendor.key()));
-        s.push_str(&format!("name = {}\n", toml_str(g.name.unwrap_or(&id.name))));
-        let arch = if id.arch == Arch::Unknown { "auto" } else { id.arch.key() };
+        s.push_str(&format!(
+            "name = {}\n",
+            toml_str(g.name.unwrap_or(&id.name))
+        ));
+        let arch = if id.arch == Arch::Unknown {
+            "auto"
+        } else {
+            id.arch.key()
+        };
         s.push_str(&format!("arch = \"{arch}\"\n"));
         s.push_str(&format!("backend = \"{}\"\n", id.vendor.backend()));
-        let m: Vec<String> = g.metrics.iter().map(|m| format!("\"{}\"", m.key())).collect();
+        let m: Vec<String> = g
+            .metrics
+            .iter()
+            .map(|m| format!("\"{}\"", m.key()))
+            .collect();
         s.push_str(&format!("metrics = [{}]\n", m.join(", ")));
         s.push_str("optional = false\n");
     }
@@ -451,11 +501,30 @@ optional = true
         assert_eq!(err("[general]\nlayout = \"grid\"\n").key, "layout");
         assert_eq!(err("[general]\nmode = \"both\"\n").key, "mode");
         assert_eq!(err("[actions]\nkill_signal = \"HUP\"\n").key, "kill_signal");
-        assert_eq!(err("[[gpu]]\npci_bus = \"01:00.0\"\nvendor = \"nvidia\"\n").key, "pci_bus");
-        assert_eq!(err("[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"intel\"\n").key, "vendor");
-        assert_eq!(err("[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"nvidia\"\narch = \"rdna3\"\n").key, "arch");
-        assert_eq!(err("[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"nvidia\"\nbackend = \"amdsmi\"\n").key, "backend");
-        assert_eq!(err("[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"nvidia\"\nmetrics = [\"mem_bw\"]\n").key, "metrics");
+        assert_eq!(
+            err("[[gpu]]\npci_bus = \"01:00.0\"\nvendor = \"nvidia\"\n").key,
+            "pci_bus"
+        );
+        assert_eq!(
+            err("[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"intel\"\n").key,
+            "vendor"
+        );
+        assert_eq!(
+            err("[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"nvidia\"\narch = \"rdna3\"\n").key,
+            "arch"
+        );
+        assert_eq!(
+            err("[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"nvidia\"\nbackend = \"amdsmi\"\n")
+                .key,
+            "backend"
+        );
+        assert_eq!(
+            err(
+                "[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"nvidia\"\nmetrics = [\"mem_bw\"]\n"
+            )
+            .key,
+            "metrics"
+        );
         let dup = "[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"nvidia\"\n[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"nvidia\"\n";
         assert_eq!(err(dup).key, "pci_bus");
         assert_eq!(err("[general]\nmode = \"manual\"\n").key, "gpu");
@@ -465,14 +534,20 @@ optional = true
     fn seven_entries_are_rejected() {
         let mut t = String::new();
         for i in 0..7 {
-            t.push_str(&format!("[[gpu]]\npci_bus = \"0000:0{i}:00.0\"\nvendor = \"nvidia\"\n"));
+            t.push_str(&format!(
+                "[[gpu]]\npci_bus = \"0000:0{i}:00.0\"\nvendor = \"nvidia\"\n"
+            ));
         }
         assert_eq!(err(&t).key, "gpu");
     }
 
     #[test]
     fn bus_ids_are_normalised_to_lower_case() {
-        let c = parse("[[gpu]]\npci_bus = \"0000:0A:00.0\"\nvendor = \"nvidia\"\n", "c").unwrap();
+        let c = parse(
+            "[[gpu]]\npci_bus = \"0000:0A:00.0\"\nvendor = \"nvidia\"\n",
+            "c",
+        )
+        .unwrap();
         assert_eq!(c.gpus[0].bus.to_string(), "0000:0a:00.0");
     }
 
@@ -490,7 +565,14 @@ optional = true
             index: 0,
         };
         let cfg = Config::default();
-        let text = render_manual(&cfg, &[DetectedGpu { identity: &id, name: None, metrics: &METRICS }]);
+        let text = render_manual(
+            &cfg,
+            &[DetectedGpu {
+                identity: &id,
+                name: None,
+                metrics: &METRICS,
+            }],
+        );
         let back = parse(&text, "d.toml").unwrap();
         assert_eq!(back.mode, Mode::Manual);
         assert_eq!(back.gpus.len(), 1);
@@ -498,6 +580,16 @@ optional = true
         assert_eq!(back.gpus[0].name.as_deref(), Some(id.name.as_str()));
         assert_eq!(back.gpus[0].arch, Some(Arch::Pascal));
         assert_eq!(back.gpus[0].metrics, METRICS.to_vec());
-        assert_eq!(render_manual(&back, &[DetectedGpu { identity: &id, name: back.gpus[0].name.as_deref(), metrics: &back.gpus[0].metrics }]), text);
+        assert_eq!(
+            render_manual(
+                &back,
+                &[DetectedGpu {
+                    identity: &id,
+                    name: back.gpus[0].name.as_deref(),
+                    metrics: &back.gpus[0].metrics
+                }]
+            ),
+            text
+        );
     }
 }

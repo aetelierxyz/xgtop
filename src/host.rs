@@ -41,8 +41,16 @@ impl HostInfo {
                 .ok()
                 .and_then(|d| parse_pretty_name(&d))
                 .unwrap_or_else(|| "unknown".into()),
-            kernel: if ok { c_field(&u.release) } else { String::new() },
-            arch: if ok { c_field(&u.machine) } else { String::new() },
+            kernel: if ok {
+                c_field(&u.release)
+            } else {
+                String::new()
+            },
+            arch: if ok {
+                c_field(&u.machine)
+            } else {
+                String::new()
+            },
         }
     }
 }
@@ -203,7 +211,7 @@ impl HostSource {
             self.sample.disk_name = best.map(|b| b.1.clone());
             std::mem::swap(&mut self.prev, &mut self.cur);
         }
-        if round % 2 == 0 {
+        if round.is_multiple_of(2) {
             if self.load.refresh() {
                 self.sample.load = parse_loadavg(self.load.data());
             }

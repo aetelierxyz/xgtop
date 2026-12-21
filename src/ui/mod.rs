@@ -96,7 +96,11 @@ const HINT_LONG: [(&str, &str); 10] = [
 ];
 
 pub fn hint_line(width: u16) -> Line<'static> {
-    let set: &[(&str, &str)] = if width >= WIDE { &HINT_LONG } else { &HINT_SHORT };
+    let set: &[(&str, &str)] = if width >= WIDE {
+        &HINT_LONG
+    } else {
+        &HINT_SHORT
+    };
     let mut spans = vec![Span::raw("  ")];
     for (i, (k, d)) in set.iter().enumerate() {
         if i > 0 {
@@ -136,7 +140,14 @@ fn host_line(app: &App) -> Line<'static> {
     let c = |v: Option<u64>| v.map(fmt::centi).unwrap_or_else(|| "--".into());
     let load = hs
         .and_then(|h| h.load)
-        .map(|l| format!("{} {} {}", fmt::centi(l.one), fmt::centi(l.five), fmt::centi(l.fifteen)))
+        .map(|l| {
+            format!(
+                "{} {} {}",
+                fmt::centi(l.one),
+                fmt::centi(l.five),
+                fmt::centi(l.fifteen)
+            )
+        })
         .unwrap_or_else(|| "--".into());
     let p = |v: Option<u16>| v.map(|x| format!("{x}%")).unwrap_or_else(|| "--".into());
     Line::from(vec![
@@ -182,7 +193,13 @@ fn header_lines(app: &App, rows: u16) -> Vec<Line<'static>> {
         ),
     ]);
     let os = Line::from(Span::styled(
-        format!("  {} {} {}  nvml {}", h.os, h.kernel, h.arch, opt_str(&h.nvml)),
+        format!(
+            "  {} {} {}  nvml {}",
+            h.os,
+            h.kernel,
+            h.arch,
+            opt_str(&h.nvml)
+        ),
         DIM,
     ));
     if rows >= 3 {
@@ -234,15 +251,15 @@ fn centered(area: Rect, w: u16, h: u16) -> Rect {
 }
 
 fn help(frame: &mut Frame, area: Rect) {
-    let kw = HELP.iter().map(|(k, _)| k.chars().count()).max().unwrap_or(0) + 2;
+    let kw = HELP
+        .iter()
+        .map(|(k, _)| k.chars().count())
+        .max()
+        .unwrap_or(0)
+        + 2;
     let lines: Vec<Line> = HELP
         .iter()
-        .map(|(k, d)| {
-            Line::from(vec![
-                Span::styled(format!("{k:<kw$}"), KEY),
-                Span::raw(*d),
-            ])
-        })
+        .map(|(k, d)| Line::from(vec![Span::styled(format!("{k:<kw$}"), KEY), Span::raw(*d)]))
         .collect();
     let w = HELP
         .iter()
@@ -326,13 +343,20 @@ mod tests {
 
     fn screen(a: &App, w: u16, h: u16) -> Vec<String> {
         let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
-        let now = a.gpu(0).and_then(|g| g.sampled_at).unwrap_or_else(Instant::now);
+        let now = a
+            .gpu(0)
+            .and_then(|g| g.sampled_at)
+            .unwrap_or_else(Instant::now);
         t.draw(|f| render_at(f, a, now)).unwrap();
         let buf = t.backend().buffer();
         (0..h)
             .map(|y| {
                 (0..w)
-                    .map(|x| buf.cell((x, y)).map(|c| c.symbol().to_string()).unwrap_or_default())
+                    .map(|x| {
+                        buf.cell((x, y))
+                            .map(|c| c.symbol().to_string())
+                            .unwrap_or_default()
+                    })
                     .collect::<String>()
             })
             .collect()
@@ -387,7 +411,10 @@ mod tests {
     fn focus_view_matches_the_spec_mockup_at_80x26() {
         let a = mock_app(1);
         let got = trimmed(&screen(&a, 80, 26));
-        let want: Vec<String> = FOCUS_MOCK.lines().map(|l| l.trim_end().to_string()).collect();
+        let want: Vec<String> = FOCUS_MOCK
+            .lines()
+            .map(|l| l.trim_end().to_string())
+            .collect();
         assert_eq!(got, want);
     }
 
@@ -395,7 +422,10 @@ mod tests {
     fn focus_view_at_80x24_drops_the_os_line_and_hints_only() {
         let a = mock_app(1);
         let got = trimmed(&screen(&a, 80, 24));
-        let want: Vec<String> = FOCUS_MOCK.lines().map(|l| l.trim_end().to_string()).collect();
+        let want: Vec<String> = FOCUS_MOCK
+            .lines()
+            .map(|l| l.trim_end().to_string())
+            .collect();
         assert_eq!(got[0], want[0]);
         assert_eq!(got[1], want[2]);
         assert_eq!(&got[2..24], &want[3..25]);
@@ -457,14 +487,35 @@ mod tests {
             assert_eq!(overview_layout(5, w, h, auto), Lines);
             assert_eq!(overview_layout(6, w, h, auto), Lines);
         }
-        assert_eq!(overview_layout(2, 120, 40, auto), Panels { cols: 2, rows: 1 });
-        assert_eq!(overview_layout(4, 120, 40, auto), Panels { cols: 2, rows: 2 });
-        assert_eq!(overview_layout(6, 120, 40, auto), Panels { cols: 2, rows: 3 });
-        assert_eq!(overview_layout(2, 160, 50, auto), Panels { cols: 2, rows: 1 });
-        assert_eq!(overview_layout(3, 160, 50, auto), Panels { cols: 3, rows: 1 });
-        assert_eq!(overview_layout(6, 200, 50, auto), Panels { cols: 3, rows: 2 });
+        assert_eq!(
+            overview_layout(2, 120, 40, auto),
+            Panels { cols: 2, rows: 1 }
+        );
+        assert_eq!(
+            overview_layout(4, 120, 40, auto),
+            Panels { cols: 2, rows: 2 }
+        );
+        assert_eq!(
+            overview_layout(6, 120, 40, auto),
+            Panels { cols: 2, rows: 3 }
+        );
+        assert_eq!(
+            overview_layout(2, 160, 50, auto),
+            Panels { cols: 2, rows: 1 }
+        );
+        assert_eq!(
+            overview_layout(3, 160, 50, auto),
+            Panels { cols: 3, rows: 1 }
+        );
+        assert_eq!(
+            overview_layout(6, 200, 50, auto),
+            Panels { cols: 3, rows: 2 }
+        );
         assert_eq!(overview_layout(2, 200, 50, LayoutMode::Line), Lines);
-        assert_eq!(overview_layout(2, 200, 50, LayoutMode::Stack), Panels { cols: 1, rows: 2 });
+        assert_eq!(
+            overview_layout(2, 200, 50, LayoutMode::Stack),
+            Panels { cols: 1, rows: 2 }
+        );
         assert_eq!(overview_layout(6, 200, 24, LayoutMode::Stack), Lines);
     }
 
@@ -476,11 +527,17 @@ mod tests {
                 a.view = View::Overview;
                 let s = screen(&a, w, h).join("\n");
                 for k in 1..=n {
-                    assert!(s.contains(&format!("gpu{k} ")), "n={n} {w}x{h} misses gpu{k}");
+                    assert!(
+                        s.contains(&format!("gpu{k} ")),
+                        "n={n} {w}x{h} misses gpu{k}"
+                    );
                 }
                 a.on_key(ch('1'));
                 let s = screen(&a, w, h);
-                for key in ["util", "vram", "mem-busy", "power", "temp", "fan", "clocks", "pcie", "throttle", "ctl"] {
+                for key in [
+                    "util", "vram", "mem-busy", "power", "temp", "fan", "clocks", "pcie",
+                    "throttle", "ctl",
+                ] {
                     assert!(
                         s.iter().any(|l| l.starts_with(&format!("\u{2502} {key} "))),
                         "n={n} {w}x{h} focus misses {key}"
@@ -506,7 +563,9 @@ mod tests {
         let mut a = mock_app(1);
         a.on_key(ch('+'));
         let s = screen(&a, 80, 24).join("\n");
-        assert!(s.contains("gpu1 GTX 1080 Ti 0000:01:00.0  power 250 -> 263 W  offset +0 -> +0 MHz  y/n"));
+        assert!(s.contains(
+            "gpu1 GTX 1080 Ti 0000:01:00.0  power 250 -> 263 W  offset +0 -> +0 MHz  y/n"
+        ));
         a.on_key(ch('n'));
         a.on_key(ch('?'));
         let s = screen(&a, 80, 24).join("\n");
@@ -526,7 +585,9 @@ mod tests {
         let mut term = Terminal::new(TestBackend::new(80, 24)).unwrap();
         term.draw(|f| render_at(f, &a, t)).unwrap();
         let buf = term.backend().buffer();
-        let row: String = (0..80).map(|x| buf.cell((x, 2)).unwrap().symbol().to_string()).collect();
+        let row: String = (0..80)
+            .map(|x| buf.cell((x, 2)).unwrap().symbol().to_string())
+            .collect();
         assert!(row.contains("gpu1 GTX 1080 Ti 0000:01:00.0 stale"), "{row}");
     }
 }

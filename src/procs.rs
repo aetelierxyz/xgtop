@@ -120,7 +120,10 @@ impl ProcTable {
     }
 
     fn user(&mut self, uid: u32) -> String {
-        self.users.entry(uid).or_insert_with(|| user_name(uid)).clone()
+        self.users
+            .entry(uid)
+            .or_insert_with(|| user_name(uid))
+            .clone()
     }
 
     pub fn read(&mut self, pid: u32, now: Instant) -> Option<ProcInfo> {
@@ -142,12 +145,10 @@ impl ProcTable {
         let cpu_pct = match self.prev.get(&pid) {
             Some(p) if p.stat.start == stat.start => {
                 let dt = now.duration_since(p.at).as_millis() as u64;
-                if dt == 0 {
-                    None
-                } else {
-                    let dticks = stat.ticks.saturating_sub(p.stat.ticks);
-                    Some((dticks.saturating_mul(100_000) / self.clk_tck / dt) as u32)
-                }
+                let dticks = stat.ticks.saturating_sub(p.stat.ticks);
+                (dticks.saturating_mul(100_000) / self.clk_tck)
+                    .checked_div(dt)
+                    .map(|v| v as u32)
             }
             _ => None,
         };
@@ -194,7 +195,8 @@ pub struct Pidfd(RawFd);
 
 impl Pidfd {
     pub fn open(pid: u32) -> io::Result<Self> {
-        let r = unsafe { libc::syscall(libc::SYS_pidfd_open, pid as libc::c_int, 0 as libc::c_uint) };
+        let r =
+            unsafe { libc::syscall(libc::SYS_pidfd_open, pid as libc::c_int, 0 as libc::c_uint) };
         if r < 0 {
             Err(io::Error::last_os_error())
         } else {
@@ -313,7 +315,10 @@ mod tests {
 
     #[test]
     fn cmdline_joins_nul_separated_args() {
-        assert_eq!(parse_cmdline(b"python\0train.py\0--epochs\0040\0"), "python train.py --epochs 040");
+        assert_eq!(
+            parse_cmdline(b"python\0train.py\0--epochs\x00040\0"),
+            "python train.py --epochs 040"
+        );
         assert_eq!(parse_cmdline(b""), "");
     }
 
@@ -327,7 +332,10 @@ mod tests {
         if !pidfd_available() {
             return;
         }
-        let mut child = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+        let mut child = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .unwrap();
         match prepare_kill(child.id(), real_uid()) {
             KillCheck::Ready(fd) => fd.signal(libc::SIGTERM).unwrap(),
             other => panic!("{other:?}"),
@@ -341,7 +349,10 @@ mod tests {
         if !pidfd_available() || real_uid() == 0 {
             return;
         }
-        assert!(matches!(prepare_kill(1, real_uid()), KillCheck::Denied | KillCheck::Failed(_)));
+        assert!(matches!(
+            prepare_kill(1, real_uid()),
+            KillCheck::Denied | KillCheck::Failed(_)
+        ));
     }
 
     #[test]
@@ -349,7 +360,10 @@ mod tests {
         if !pidfd_available() {
             return;
         }
-        assert!(matches!(prepare_kill(0x3fff_fff0, real_uid()), KillCheck::Gone | KillCheck::Failed(_)));
+        assert!(matches!(
+            prepare_kill(0x3fff_fff0, real_uid()),
+            KillCheck::Gone | KillCheck::Failed(_)
+        ));
     }
 
     #[test]

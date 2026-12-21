@@ -138,9 +138,13 @@ fn run(args: Args) -> Result<ExitCode, String> {
     drop(det);
     let foreign_ns = !procs::initial_pid_ns();
     if args.once {
-        return Ok(once(slots, &cfg, &args, &infos, &header, interval, foreign_ns));
+        return Ok(once(
+            slots, &cfg, &args, &infos, &header, interval, foreign_ns,
+        ));
     }
-    tui_main(&cfg, &args, slots, infos, header, warnings, interval, foreign_ns)
+    tui_main(
+        &cfg, &args, slots, infos, header, warnings, interval, foreign_ns,
+    )
 }
 
 fn detection(args: &Args) -> Result<Detection, String> {
@@ -156,7 +160,10 @@ fn detection(args: &Args) -> Result<Detection, String> {
             }],
             found: ids
                 .into_iter()
-                .map(|identity| detect::Found { backend: 0, identity })
+                .map(|identity| detect::Found {
+                    backend: 0,
+                    identity,
+                })
                 .collect(),
             warnings: Vec::new(),
         });
@@ -208,7 +215,11 @@ fn open_slots(selected: &[Selected], det: &Detection) -> Vec<Slot> {
             let (dev, state) = match (&s.unavailable, be, &s.identity) {
                 (Some(u), _, _) => (None, GpuState::Unavailable(u.clone())),
                 (None, Some(b), Some(id)) => match b.open(id) {
-                    Ok(d) => (Some(d), GpuState::Ok),
+                    Ok(d) if d.identity().bus == s.bus => (Some(d), GpuState::Ok),
+                    Ok(_) => (
+                        None,
+                        GpuState::Unavailable("backend returned another GPU".into()),
+                    ),
                     Err(BackendError::GpuLost) => (None, GpuState::Lost),
                     Err(e) => (None, GpuState::Unavailable(e.to_string())),
                 },
@@ -290,7 +301,10 @@ fn wrap_fields(label: &str, items: &[&str]) -> String {
 }
 
 fn describe_probe(p: &clock::Probe) -> String {
-    let w = |v: Option<u32>| v.map(|m| fmt::watts(m).to_string()).unwrap_or_else(|| "--".into());
+    let w = |v: Option<u32>| {
+        v.map(|m| fmt::watts(m).to_string())
+            .unwrap_or_else(|| "--".into())
+    };
     format!(
         "strategy {}  power {} W, {}-{} W, default {} W  offset {} MHz, {}..{}  persist {}  baseline {}",
         p.strategy.key(),
@@ -298,7 +312,9 @@ fn describe_probe(p: &clock::Probe) -> String {
         w(p.min_mw),
         w(p.max_mw),
         w(p.default_mw),
-        p.offset_mhz.map(|v| format!("{v:+}")).unwrap_or_else(|| "--".into()),
+        p.offset_mhz
+            .map(|v| format!("{v:+}"))
+            .unwrap_or_else(|| "--".into()),
         p.offset_min,
         p.offset_max,
         match p.persist {
@@ -369,8 +385,16 @@ fn list(args: &Args, det: &Detection) -> ExitCode {
         match det.backend(f.backend).map(|b| b.open(id)) {
             Some(Ok(dev)) => {
                 let caps = dev.capabilities();
-                let yes: Vec<&str> = FIELDS.iter().filter(|x| caps.has(**x)).map(|x| x.key()).collect();
-                let no: Vec<&str> = FIELDS.iter().filter(|x| !caps.has(**x)).map(|x| x.key()).collect();
+                let yes: Vec<&str> = FIELDS
+                    .iter()
+                    .filter(|x| caps.has(**x))
+                    .map(|x| x.key())
+                    .collect();
+                let no: Vec<&str> = FIELDS
+                    .iter()
+                    .filter(|x| !caps.has(**x))
+                    .map(|x| x.key())
+                    .collect();
                 out.push_str(&wrap_fields("supported", &yes));
                 out.push_str(&wrap_fields("unsupported", &no));
             }
@@ -378,7 +402,10 @@ fn list(args: &Args, det: &Detection) -> ExitCode {
             None => {}
         }
         if args.probe {
-            out.push_str(&format!("  clock {}\n", probe_line(helper.as_deref(), id.bus)));
+            out.push_str(&format!(
+                "  clock {}\n",
+                probe_line(helper.as_deref(), id.bus)
+            ));
         } else {
             out.push_str("  clock unprobed, run xgtop --list --probe\n");
         }
@@ -430,7 +457,10 @@ fn detect_cmd(cfg: &Config, args: &Args, det: &Detection) -> Result<ExitCode, St
         .or_else(config::default_path)
         .ok_or("no config path: set HOME or use --config")?;
     if path.exists() && !args.force {
-        return Err(format!("{} exists, use --force to overwrite", path.display()));
+        return Err(format!(
+            "{} exists, use --force to overwrite",
+            path.display()
+        ));
     }
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -491,7 +521,9 @@ fn tui_main(
     if !baselines.is_empty() {
         warnings.insert(0, "clock changes active".into());
     }
-    let blocked = args.no_actions.then(|| "actions disabled by --no-actions".to_string());
+    let blocked = args
+        .no_actions
+        .then(|| "actions disabled by --no-actions".to_string());
     let opts = Options {
         interval,
         layout: cfg.layout,
@@ -500,7 +532,8 @@ fn tui_main(
         kill_block: blocked
             .clone()
             .or_else(|| procs::kill_blocker(cfg.kill).map(String::from)),
-        clock_block: blocked.or_else(|| (!cfg.clock).then(|| "clock disabled in config".to_string())),
+        clock_block: blocked
+            .or_else(|| (!cfg.clock).then(|| "clock disabled in config".to_string())),
         helper: helper.is_some(),
         my_uid: procs::real_uid(),
     };
@@ -558,7 +591,10 @@ fn shutdown(
     if tx.send(Command::Shutdown { restore }).is_err() || !restore {
         return exit;
     }
-    app.say(format!("restoring clocks on {n} GPU{}", if n == 1 { "" } else { "s" }));
+    app.say(format!(
+        "restoring clocks on {n} GPU{}",
+        if n == 1 { "" } else { "s" }
+    ));
     let _ = t.draw(|f| ui::render(f, app));
     let deadline = Instant::now() + SHUTDOWN_BUDGET + Duration::from_millis(500);
     loop {
@@ -580,7 +616,13 @@ fn shutdown(
     exit
 }
 
-fn ui_loop(t: &mut DefaultTerminal, app: &mut App, rx: &Receiver<Snapshot>, tx: &Sender<Command>, pipe: &Pipe) -> Exit {
+fn ui_loop(
+    t: &mut DefaultTerminal,
+    app: &mut App,
+    rx: &Receiver<Snapshot>,
+    tx: &Sender<Command>,
+    pipe: &Pipe,
+) -> Exit {
     let hangup = Exit::Signal(libc::SIGHUP);
     let mut dirty = true;
     let mut kill_fd: Option<Pidfd> = None;
@@ -595,7 +637,9 @@ fn ui_loop(t: &mut DefaultTerminal, app: &mut App, rx: &Receiver<Snapshot>, tx: 
             dirty = false;
         }
         let now = Instant::now();
-        let timeout = app.stale_deadline(now).map(|d| d.saturating_duration_since(now));
+        let timeout = app
+            .stale_deadline(now)
+            .map(|d| d.saturating_duration_since(now));
         match pipe.wait(timeout) {
             Ok(Wake::Ready) => {}
             Ok(Wake::Timeout) => dirty = true,
@@ -630,7 +674,9 @@ fn ui_loop(t: &mut DefaultTerminal, app: &mut App, rx: &Receiver<Snapshot>, tx: 
                             app.kill_result(pid, &r);
                         }
                         Effect::CancelKill => kill_fd = None,
-                        Effect::Quit { restore } => return shutdown(t, app, rx, tx, restore, Exit::Quit),
+                        Effect::Quit { restore } => {
+                            return shutdown(t, app, rx, tx, restore, Exit::Quit);
+                        }
                     }
                 }
                 Event::Resize(..) => dirty = true,

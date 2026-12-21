@@ -202,7 +202,10 @@ pub fn plan(p: &Probe, cur: Current, step: Step) -> Option<Plan> {
             let bins = &p.bins;
             let (&first, &top) = (bins.first()?, bins.last()?);
             let cur_max = cur.locked_max.unwrap_or(top);
-            let idx = bins.iter().position(|&b| b >= cur_max).unwrap_or(bins.len() - 1);
+            let idx = bins
+                .iter()
+                .position(|&b| b >= cur_max)
+                .unwrap_or(bins.len() - 1);
             let to = match s {
                 Step::Up if idx + 1 < bins.len() => bins[idx + 1],
                 Step::Down if idx > 0 => bins[idx - 1],
@@ -221,12 +224,20 @@ pub fn action_args(a: Action, bus: PciBus) -> Vec<String> {
     match a {
         Action::Power(mw) => vec!["power".into(), bus.to_string(), mw.to_string()],
         Action::Offset(m) => vec!["offset".into(), bus.to_string(), m.to_string()],
-        Action::Locked(lo, hi) => vec!["locked".into(), bus.to_string(), lo.to_string(), hi.to_string()],
+        Action::Locked(lo, hi) => vec![
+            "locked".into(),
+            bus.to_string(),
+            lo.to_string(),
+            hi.to_string(),
+        ],
     }
 }
 
 pub fn find_helper() -> Option<PathBuf> {
-    HELPER_PATHS.iter().map(PathBuf::from).find(|p| executable(p))
+    HELPER_PATHS
+        .iter()
+        .map(PathBuf::from)
+        .find(|p| executable(p))
 }
 
 fn executable(p: &Path) -> bool {
@@ -315,7 +326,10 @@ mod tests {
     fn replies_parse_ok_and_err() {
         let r = parse_reply("ok strategy=power power_mw=250000\n").unwrap();
         assert_eq!(r.get("strategy"), Some("power"));
-        assert_eq!(parse_reply("err owner pid 7 uid 1001"), Some(Reply::Err("owner".into(), "pid 7 uid 1001".into())));
+        assert_eq!(
+            parse_reply("err owner pid 7 uid 1001"),
+            Some(Reply::Err("owner".into(), "pid 7 uid 1001".into()))
+        );
         assert!(parse_reply("okay").is_none());
         assert!(parse_reply("").is_none());
     }
@@ -330,25 +344,55 @@ mod tests {
     #[test]
     fn power_steps_are_five_percent_of_default_and_clamped() {
         let p = probe(Strategy::Power);
-        assert_eq!(plan(&p, cur(250_000, 0), Step::Up).unwrap().action, Action::Power(262_500));
-        assert_eq!(plan(&p, cur(295_000, 0), Step::Up).unwrap().action, Action::Power(300_000));
+        assert_eq!(
+            plan(&p, cur(250_000, 0), Step::Up).unwrap().action,
+            Action::Power(262_500)
+        );
+        assert_eq!(
+            plan(&p, cur(295_000, 0), Step::Up).unwrap().action,
+            Action::Power(300_000)
+        );
         assert!(plan(&p, cur(300_000, 0), Step::Up).is_none());
-        assert_eq!(plan(&p, cur(130_000, 0), Step::Down).unwrap().action, Action::Power(125_000));
+        assert_eq!(
+            plan(&p, cur(130_000, 0), Step::Down).unwrap().action,
+            Action::Power(125_000)
+        );
         assert!(plan(&p, cur(125_000, 0), Step::Down).is_none());
     }
 
     #[test]
     fn the_offset_power_ladder_is_ordered() {
         let mut p = probe(Strategy::OffsetPower);
-        assert_eq!(plan(&p, cur(250_000, -30), Step::Up).unwrap().action, Action::Offset(-15));
-        assert_eq!(plan(&p, cur(250_000, 0), Step::Up).unwrap().action, Action::Power(262_500));
+        assert_eq!(
+            plan(&p, cur(250_000, -30), Step::Up).unwrap().action,
+            Action::Offset(-15)
+        );
+        assert_eq!(
+            plan(&p, cur(250_000, 0), Step::Up).unwrap().action,
+            Action::Power(262_500)
+        );
         assert!(plan(&p, cur(300_000, 0), Step::Up).is_none());
         p.offset_max = 30;
-        assert_eq!(plan(&p, cur(300_000, 0), Step::Up).unwrap().action, Action::Offset(15));
-        assert_eq!(plan(&p, cur(300_000, 30), Step::Down).unwrap().action, Action::Offset(15));
-        assert_eq!(plan(&p, cur(300_000, 0), Step::Down).unwrap().action, Action::Power(287_500));
-        assert_eq!(plan(&p, cur(125_000, 0), Step::Down).unwrap().action, Action::Offset(-15));
-        assert_eq!(plan(&p, cur(125_000, -195), Step::Down).unwrap().action, Action::Offset(-200));
+        assert_eq!(
+            plan(&p, cur(300_000, 0), Step::Up).unwrap().action,
+            Action::Offset(15)
+        );
+        assert_eq!(
+            plan(&p, cur(300_000, 30), Step::Down).unwrap().action,
+            Action::Offset(15)
+        );
+        assert_eq!(
+            plan(&p, cur(300_000, 0), Step::Down).unwrap().action,
+            Action::Power(287_500)
+        );
+        assert_eq!(
+            plan(&p, cur(125_000, 0), Step::Down).unwrap().action,
+            Action::Offset(-15)
+        );
+        assert_eq!(
+            plan(&p, cur(125_000, -195), Step::Down).unwrap().action,
+            Action::Offset(-200)
+        );
         assert!(plan(&p, cur(125_000, -200), Step::Down).is_none());
     }
 
@@ -375,9 +419,18 @@ mod tests {
         p.bins = vec![1000, 1500, 1900];
         let c = cur(250_000, 0);
         assert!(plan(&p, c, Step::Up).is_none());
-        assert_eq!(plan(&p, c, Step::Down).unwrap().action, Action::Locked(1000, 1500));
-        let c = Current { locked_max: Some(1500), ..c };
-        assert_eq!(plan(&p, c, Step::Up).unwrap().action, Action::Locked(1000, 1900));
+        assert_eq!(
+            plan(&p, c, Step::Down).unwrap().action,
+            Action::Locked(1000, 1500)
+        );
+        let c = Current {
+            locked_max: Some(1500),
+            ..c
+        };
+        assert_eq!(
+            plan(&p, c, Step::Up).unwrap().action,
+            Action::Locked(1000, 1900)
+        );
         p.bins.clear();
         assert!(plan(&p, c, Step::Down).is_none());
     }
@@ -397,13 +450,22 @@ mod tests {
     #[test]
     fn helper_arguments_name_the_bus() {
         let b = PciBus::parse("0000:01:00.0").unwrap();
-        assert_eq!(action_args(Action::Power(263_000), b), vec!["power", "0000:01:00.0", "263000"]);
-        assert_eq!(action_args(Action::Offset(-15), b), vec!["offset", "0000:01:00.0", "-15"]);
+        assert_eq!(
+            action_args(Action::Power(263_000), b),
+            vec!["power", "0000:01:00.0", "263000"]
+        );
+        assert_eq!(
+            action_args(Action::Offset(-15), b),
+            vec!["offset", "0000:01:00.0", "-15"]
+        );
     }
 
     #[test]
     fn baseline_names_carry_the_bus() {
-        assert_eq!(parse_baseline_name("0000:01:00.0.baseline"), PciBus::parse("0000:01:00.0"));
+        assert_eq!(
+            parse_baseline_name("0000:01:00.0.baseline"),
+            PciBus::parse("0000:01:00.0")
+        );
         assert_eq!(parse_baseline_name("0000:01:00.0.tmp"), None);
     }
 }

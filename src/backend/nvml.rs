@@ -29,9 +29,9 @@ pub fn handle() -> Result<&'static Nvml, BackendError> {
 
 pub fn map_err(e: NvmlError) -> BackendError {
     match e {
-        NvmlError::NotSupported | NvmlError::FunctionNotFound | NvmlError::FailedToLoadSymbol(_) => {
-            BackendError::NotSupported
-        }
+        NvmlError::NotSupported
+        | NvmlError::FunctionNotFound
+        | NvmlError::FailedToLoadSymbol(_) => BackendError::NotSupported,
         NvmlError::NoPermission => BackendError::NoPermission,
         NvmlError::GpuLost => BackendError::GpuLost,
         NvmlError::Uninitialized
@@ -211,13 +211,19 @@ impl NvmlDevice {
         c.set(Field::MemInfo, supported(&dev.memory_info()));
         c.set(Field::PowerUsage, supported(&dev.power_usage()));
         c.set(Field::PowerLimit, supported(&dev.power_management_limit()));
-        c.set(Field::PowerDefault, supported(&dev.power_management_limit_default()));
+        c.set(
+            Field::PowerDefault,
+            supported(&dev.power_management_limit_default()),
+        );
         c.set(
             Field::PowerConstraints,
             supported(&dev.power_management_limit_constraints()),
         );
         c.set(Field::Energy, supported(&dev.total_energy_consumption()));
-        c.set(Field::Temp, supported(&dev.temperature(TemperatureSensor::Gpu)));
+        c.set(
+            Field::Temp,
+            supported(&dev.temperature(TemperatureSensor::Gpu)),
+        );
         c.set(
             Field::TempSlow,
             supported(&dev.temperature_threshold(TemperatureThreshold::Slowdown)),
@@ -229,7 +235,10 @@ impl NvmlDevice {
         c.set(Field::ClockGr, supported(&dev.clock_info(Clock::Graphics)));
         c.set(Field::ClockSm, supported(&dev.clock_info(Clock::SM)));
         c.set(Field::ClockMem, supported(&dev.clock_info(Clock::Memory)));
-        c.set(Field::ClockMax, supported(&dev.max_clock_info(Clock::Graphics)));
+        c.set(
+            Field::ClockMax,
+            supported(&dev.max_clock_info(Clock::Graphics)),
+        );
         c.set(Field::PState, supported(&dev.performance_state()));
         let fans = dev.num_fans().unwrap_or(0);
         c.set(Field::FanPct, fans > 0 && supported(&dev.fan_speed(0)));
@@ -239,7 +248,10 @@ impl NvmlDevice {
         c.set(Field::ProcUtil, supported(&pu));
         c.set(Field::PcieLink, supported(&dev.current_pcie_link_gen()));
         c.set(Field::PcieMax, supported(&dev.max_pcie_link_gen()));
-        c.set(Field::PcieTput, supported(&dev.pcie_throughput(PcieUtilCounter::Receive)));
+        c.set(
+            Field::PcieTput,
+            supported(&dev.pcie_throughput(PcieUtilCounter::Receive)),
+        );
         c.set(Field::PcieReplay, supported(&dev.pcie_replay_counter()));
         c.set(Field::Throttle, supported(&dev.current_throttle_reasons()));
         c.set(
@@ -260,7 +272,9 @@ impl NvmlDevice {
             max_mem > 0 && supported(&dev.supported_graphics_clocks(max_mem)),
         );
         let events = match nvml.create_event_set() {
-            Ok(set) => dev.register_events(EventTypes::CRITICAL_XID_ERROR, set).ok(),
+            Ok(set) => dev
+                .register_events(EventTypes::CRITICAL_XID_ERROR, set)
+                .ok(),
             Err(_) => None,
         };
         c.set(Field::Xid, events.is_some());
@@ -418,21 +432,25 @@ impl GpuDevice for NvmlDevice {
         }
         if set.has(MetricSet::EVERY10) {
             if c.has(Field::Ecc) {
-                out.ecc_volatile =
-                    get(self.dev.total_ecc_errors(MemoryError::Uncorrected, EccCounter::Volatile))?;
-                out.ecc_aggregate = get(
-                    self.dev
-                        .total_ecc_errors(MemoryError::Uncorrected, EccCounter::Aggregate),
-                )?;
+                out.ecc_volatile = get(self
+                    .dev
+                    .total_ecc_errors(MemoryError::Uncorrected, EccCounter::Volatile))?;
+                out.ecc_aggregate = get(self
+                    .dev
+                    .total_ecc_errors(MemoryError::Uncorrected, EccCounter::Aggregate))?;
             }
             if c.has(Field::PcieReplay) {
                 out.pcie_replay = get(self.dev.pcie_replay_counter())?.map(u64::from);
             }
             if c.has(Field::TempSlow) {
-                out.temp_slow_c = get(self.dev.temperature_threshold(TemperatureThreshold::Slowdown))?;
+                out.temp_slow_c = get(self
+                    .dev
+                    .temperature_threshold(TemperatureThreshold::Slowdown))?;
             }
             if c.has(Field::TempShut) {
-                out.temp_shut_c = get(self.dev.temperature_threshold(TemperatureThreshold::Shutdown))?;
+                out.temp_shut_c = get(self
+                    .dev
+                    .temperature_threshold(TemperatureThreshold::Shutdown))?;
             }
         }
         Ok(())

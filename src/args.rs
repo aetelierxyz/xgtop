@@ -16,7 +16,7 @@ pub enum Format {
     Json,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Args {
     pub interval_ms: Option<u64>,
     pub config: Option<PathBuf>,
@@ -33,28 +33,6 @@ pub struct Args {
     pub restore: bool,
     pub no_actions: bool,
     pub replay: Option<PathBuf>,
-}
-
-impl Default for Args {
-    fn default() -> Self {
-        Self {
-            interval_ms: None,
-            config: None,
-            auto: false,
-            gpu: None,
-            vendor: None,
-            list: false,
-            probe: false,
-            detect: false,
-            write: false,
-            force: false,
-            once: false,
-            format: None,
-            restore: false,
-            no_actions: false,
-            replay: None,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -88,7 +66,9 @@ keys: q quit, 1-6 gpu, tab view, k kill, + - clock, = reset, ? help";
 fn parse_ms(v: &str) -> Result<u64, ArgError> {
     match v.parse::<u64>() {
         Ok(x) if x >= MIN_MS => Ok(x),
-        _ => Err(ArgError::Usage(format!("interval must be an integer >= {MIN_MS}"))),
+        _ => Err(ArgError::Usage(format!(
+            "interval must be an integer >= {MIN_MS}"
+        ))),
     }
 }
 
@@ -123,11 +103,12 @@ pub fn parse<I: Iterator<Item = String>>(args: I) -> Result<Args, ArgError> {
             Some((n, v)) if n.starts_with("--") => (n.to_string(), Some(v.to_string())),
             _ => (raw.clone(), None),
         };
-        let mut value = |it: &mut std::iter::Peekable<I>| -> Result<String, ArgError> {
+        let value = |it: &mut std::iter::Peekable<I>| -> Result<String, ArgError> {
             if let Some(v) = inline.clone() {
                 return Ok(v);
             }
-            it.next().ok_or_else(|| ArgError::Usage(format!("{name} needs a value")))
+            it.next()
+                .ok_or_else(|| ArgError::Usage(format!("{name} needs a value")))
         };
         match name.as_str() {
             "-h" | "--help" => return Err(ArgError::Help),
@@ -138,7 +119,10 @@ pub fn parse<I: Iterator<Item = String>>(args: I) -> Result<Args, ArgError> {
             "-g" | "--gpu" => a.gpu = Some(parse_gpu_list(&value(&mut it)?)?),
             "--vendor" => {
                 let v = value(&mut it)?;
-                a.vendor = Some(Vendor::parse(&v).ok_or_else(|| ArgError::Usage(format!("unknown vendor {v:?}")))?);
+                a.vendor = Some(
+                    Vendor::parse(&v)
+                        .ok_or_else(|| ArgError::Usage(format!("unknown vendor {v:?}")))?,
+                );
             }
             "-l" | "--list" => a.list = true,
             "--probe" => a.probe = true,
@@ -166,9 +150,14 @@ pub fn parse<I: Iterator<Item = String>>(args: I) -> Result<Args, ArgError> {
         }
         (p, f) => p.or(f),
     };
-    let modes = [a.list, a.detect, a.once, a.restore].iter().filter(|x| **x).count();
+    let modes = [a.list, a.detect, a.once, a.restore]
+        .iter()
+        .filter(|x| **x)
+        .count();
     if modes > 1 {
-        return Err(ArgError::Usage("use only one of --list, --detect, --once, --restore".into()));
+        return Err(ArgError::Usage(
+            "use only one of --list, --detect, --once, --restore".into(),
+        ));
     }
     if a.probe && !a.list {
         return Err(ArgError::Usage("--probe needs --list".into()));
@@ -183,7 +172,9 @@ pub fn parse<I: Iterator<Item = String>>(args: I) -> Result<Args, ArgError> {
         return Err(ArgError::Usage("--csv and --json need --once".into()));
     }
     if a.replay.is_some() && !cfg!(feature = "replay") {
-        return Err(ArgError::Usage("--replay needs a build with the replay feature".into()));
+        return Err(ArgError::Usage(
+            "--replay needs a build with the replay feature".into(),
+        ));
     }
     Ok(a)
 }
@@ -241,7 +232,10 @@ mod tests {
         assert!(matches!(p(&["--list", "--once"]), Err(ArgError::Usage(_))));
         assert!(p(&["--detect", "--write", "--force"]).is_ok());
         assert!(matches!(p(&["--write"]), Err(ArgError::Usage(_))));
-        assert!(matches!(p(&["--detect", "--force"]), Err(ArgError::Usage(_))));
+        assert!(matches!(
+            p(&["--detect", "--force"]),
+            Err(ArgError::Usage(_))
+        ));
         assert_eq!(p(&["--once", "--json"]).unwrap().format, Some(Format::Json));
         assert!(matches!(p(&["--json"]), Err(ArgError::Usage(_))));
     }

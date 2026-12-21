@@ -1,6 +1,8 @@
 use std::fmt;
 
-use crate::model::{Caps, ClockState, DeviceIdentity, GpuEvent, GpuProcess, MetricSet, Sample, Vendor};
+use crate::model::{
+    Caps, ClockState, DeviceIdentity, GpuEvent, GpuProcess, MetricSet, Sample, Vendor,
+};
 
 #[cfg(test)]
 pub mod fake;

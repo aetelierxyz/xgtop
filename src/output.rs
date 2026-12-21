@@ -46,15 +46,18 @@ fn int<T: Into<i64>>(v: Option<T>) -> Val {
 }
 
 fn uint(v: Option<u64>) -> Val {
-    v.map(|x| Val::Int(x.min(i64::MAX as u64) as i64)).unwrap_or(Val::Null)
+    v.map(|x| Val::Int(x.min(i64::MAX as u64) as i64))
+        .unwrap_or(Val::Null)
 }
 
 fn watts(mw: Option<u32>) -> Val {
-    mw.map(|m| Val::Fixed(m as u64 / 10, 2)).unwrap_or(Val::Null)
+    mw.map(|m| Val::Fixed(m as u64 / 10, 2))
+        .unwrap_or(Val::Null)
 }
 
 fn mbs(kbs: Option<u32>) -> Val {
-    kbs.map(|k| Val::Fixed(k as u64 / 100, 1)).unwrap_or(Val::Null)
+    kbs.map(|k| Val::Fixed(k as u64 / 100, 1))
+        .unwrap_or(Val::Null)
 }
 
 fn mib(b: Option<u64>) -> Val {
@@ -125,7 +128,13 @@ pub fn rfc3339(unix_ms: u64) -> String {
 
 pub fn parse_rfc3339(s: &str) -> Option<u64> {
     let b = s.as_bytes();
-    if b.len() < 20 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || b[13] != b':' || b[16] != b':' {
+    if b.len() < 20
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || b[10] != b'T'
+        || b[13] != b':'
+        || b[16] != b':'
+    {
         return None;
     }
     let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<u32>().ok();
@@ -189,7 +198,10 @@ pub fn extra_fields(s: &Sample) -> Vec<(&'static str, Val)> {
         ("energy_j", uint(s.energy_mj.map(|v| v / 1000))),
         ("fan_rpm", int(s.fan_rpm)),
         ("vf_offset_mhz", int(s.vf_offset_mhz)),
-        ("persistence", s.persistence.map(Val::Bool).unwrap_or(Val::Null)),
+        (
+            "persistence",
+            s.persistence.map(Val::Bool).unwrap_or(Val::Null),
+        ),
         ("ecc_uncorrected", uint(s.ecc_volatile)),
     ]
 }
@@ -294,7 +306,11 @@ pub fn json(snap: &Snapshot, gpus: &[GpuInfo], header: &Header) -> String {
         items.extend(gpu_fields(&g.sample));
         items.extend(extra_fields(&g.sample));
         let procs: Vec<String> = g.procs.iter().map(proc_json).collect();
-        out.push_str(&format!("{{{},\"procs\":[{}]}}\n", object(&items), procs.join(",")));
+        out.push_str(&format!(
+            "{{{},\"procs\":[{}]}}\n",
+            object(&items),
+            procs.join(",")
+        ));
     }
     out
 }
@@ -312,7 +328,10 @@ mod tests {
         for ms in [0, 951_782_400_000, 1_798_249_323_456, 4_102_444_800_999] {
             assert_eq!(parse_rfc3339(&rfc3339(ms)), Some(ms));
         }
-        assert_eq!(parse_rfc3339("2026-12-21T02:15:04Z"), Some(1_797_819_304_000));
+        assert_eq!(
+            parse_rfc3339("2026-12-21T02:15:04Z"),
+            Some(1_797_819_304_000)
+        );
         assert_eq!(parse_rfc3339("nope"), None);
     }
 
@@ -328,8 +347,31 @@ mod tests {
         assert_eq!(
             &cols[1..],
             &[
-                "1", "0000:01:00.0", "GTX 1080 Ti", "61", "0", "0", "2708", "11264", "17", "136.00", "250.00", "61", "1683",
-                "1683", "5505", "2", "38", "3", "16", "412.0", "37.0", "none", "0", "0", ""
+                "1",
+                "0000:01:00.0",
+                "GTX 1080 Ti",
+                "61",
+                "0",
+                "0",
+                "2708",
+                "11264",
+                "17",
+                "136.00",
+                "250.00",
+                "61",
+                "1683",
+                "1683",
+                "5505",
+                "2",
+                "38",
+                "3",
+                "16",
+                "412.0",
+                "37.0",
+                "none",
+                "0",
+                "0",
+                ""
             ]
         );
         assert_eq!(lines[2].split(',').nth(1), Some("2"));
@@ -357,7 +399,9 @@ mod tests {
         assert!(lines[0].contains("\"hostname\":\"ultradian-server\""));
         assert!(lines[0].contains("\"load1\":null"));
         assert!(lines[1].starts_with("{\"kind\":\"gpu\""));
-        assert!(lines[1].contains("\"gpu\":1,\"pci_bus\":\"0000:01:00.0\",\"name\":\"GTX 1080 Ti\""));
+        assert!(
+            lines[1].contains("\"gpu\":1,\"pci_bus\":\"0000:01:00.0\",\"name\":\"GTX 1080 Ti\"")
+        );
         assert!(lines[1].contains("\"power_w\":136.00"));
         assert!(lines[1].contains("\"xid_last\":null"));
         assert!(lines[1].contains("\"persistence\":true"));

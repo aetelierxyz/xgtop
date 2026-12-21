@@ -54,30 +54,6 @@ pub fn parse_u64(s: &[u8]) -> Option<u64> {
     if seen { Some(v) } else { None }
 }
 
-pub fn parse_i64(s: &[u8]) -> Option<i64> {
-    if let Some(rest) = s.strip_prefix(b"-") {
-        parse_u64(rest).map(|v| -(v as i64))
-    } else {
-        parse_u64(s).map(|v| v as i64)
-    }
-}
-
-pub fn parse_hex(s: &[u8]) -> Option<u64> {
-    let mut v: u64 = 0;
-    let mut seen = false;
-    for &b in s {
-        let d = match b {
-            b'0'..=b'9' => b - b'0',
-            b'a'..=b'f' => b - b'a' + 10,
-            b'A'..=b'F' => b - b'A' + 10,
-            _ => break,
-        };
-        v = v.checked_mul(16)?.checked_add(d as u64)?;
-        seen = true;
-    }
-    if seen { Some(v) } else { None }
-}
-
 pub fn parse_centi(f: &[u8]) -> Option<u64> {
     let dot = f.iter().position(|&b| b == b'.')?;
     let whole = parse_u64(&f[..dot])?;
@@ -104,11 +80,6 @@ pub fn read_trimmed(path: &str) -> Option<String> {
     Some(String::from_utf8_lossy(&raw[..end]).into_owned())
 }
 
-pub fn read_u64(path: &str) -> Option<u64> {
-    let raw = std::fs::read(path).ok()?;
-    parse_u64(&raw)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -126,22 +97,6 @@ mod tests {
     fn parse_u64_rejects_overflow_instead_of_wrapping() {
         assert_eq!(parse_u64(b"18446744073709551615"), Some(u64::MAX));
         assert_eq!(parse_u64(b"99999999999999999999999"), None);
-    }
-
-    #[test]
-    fn parse_i64_handles_the_negative_speed_sentinel() {
-        assert_eq!(parse_i64(b"-1\n"), Some(-1));
-        assert_eq!(parse_i64(b"100\n"), Some(100));
-    }
-
-    #[test]
-    fn parse_hex_reads_the_throttle_bitmask() {
-        assert_eq!(parse_hex(b"0\n"), Some(0));
-        assert_eq!(parse_hex(b"50005\n"), Some(0x50005));
-        assert_eq!(parse_hex(b"ffff\n"), Some(0xffff));
-        assert_eq!(parse_hex(b"FFFF\n"), Some(0xffff));
-        assert!(parse_hex(b"").is_none());
-        assert!(parse_hex(b"zz").is_none());
     }
 
     #[test]

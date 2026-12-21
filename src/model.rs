@@ -356,10 +356,6 @@ impl Caps {
             self.0 &= !f.bit();
         }
     }
-
-    pub fn missing(&self) -> Vec<Field> {
-        FIELDS.iter().copied().filter(|f| !self.has(*f)).collect()
-    }
 }
 
 pub mod throttle {
@@ -593,12 +589,24 @@ mod tests {
         let b = PciBus::parse("0000:01:00.0").unwrap();
         assert_eq!(a, b);
         assert_eq!(a.to_string(), "0000:01:00.0");
-        assert_eq!(PciBus::parse("0000:0A:1f.7").unwrap().to_string(), "0000:0a:1f.7");
+        assert_eq!(
+            PciBus::parse("0000:0A:1f.7").unwrap().to_string(),
+            "0000:0a:1f.7"
+        );
     }
 
     #[test]
     fn pci_bus_rejects_malformed_ids() {
-        for s in ["", "01:00.0", "0000:01:00", "0000:1:00.0", "0000:01:20.0", "0000:01:00.8", "zzzz:01:00.0", "0000:01:00.0x"] {
+        for s in [
+            "",
+            "01:00.0",
+            "0000:01:00",
+            "0000:1:00.0",
+            "0000:01:20.0",
+            "0000:01:00.8",
+            "zzzz:01:00.0",
+            "0000:01:00.0x",
+        ] {
             assert!(PciBus::parse(s).is_none(), "{s}");
         }
     }
@@ -635,14 +643,16 @@ mod tests {
         assert!(c.has(Field::Energy));
         c.set(Field::Energy, false);
         assert!(!c.has(Field::Energy));
-        assert_eq!(Caps::all().missing().len(), 0);
         assert_eq!(FIELDS.len(), Field::GrClocks as usize + 1);
     }
 
     #[test]
     fn throttle_labels_follow_the_spec_names() {
         assert_eq!(throttle::label(0, "+"), "none");
-        assert_eq!(throttle::label(throttle::SW_POWER | throttle::HW_THERMAL, "+"), "sw-power+hw-thermal");
+        assert_eq!(
+            throttle::label(throttle::SW_POWER | throttle::HW_THERMAL, "+"),
+            "sw-power+hw-thermal"
+        );
         assert!(throttle::severe(throttle::HW_SLOW));
         assert!(!throttle::severe(throttle::IDLE | throttle::SW_POWER));
     }

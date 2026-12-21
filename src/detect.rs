@@ -1,7 +1,7 @@
 use crate::args::{Args, GpuSel};
 use crate::backend::{self, BackendError, BackendVersion, GpuBackend, Loaded};
 use crate::config::{Config, Mode};
-use crate::model::{Arch, DeviceIdentity, Metric, METRICS, PciBus, Vendor};
+use crate::model::{Arch, DeviceIdentity, METRICS, Metric, PciBus, Vendor};
 
 pub struct Found {
     pub backend: usize,
@@ -35,7 +35,9 @@ impl Detection {
     }
 
     pub fn has_backend(&self, v: Vendor) -> bool {
-        self.loaded.iter().any(|l| l.vendor == v && l.backend.is_some())
+        self.loaded
+            .iter()
+            .any(|l| l.vendor == v && l.backend.is_some())
     }
 }
 
@@ -71,7 +73,8 @@ pub fn scan_sysfs() -> Vec<PciFn> {
         let name = e.file_name().to_string_lossy().into_owned();
         let base = e.path();
         let read = |f: &str| std::fs::read_to_string(base.join(f)).unwrap_or_default();
-        if let Some(f) = parse_sysfs_entry(&name, &read("vendor"), &read("device"), &read("class")) {
+        if let Some(f) = parse_sysfs_entry(&name, &read("vendor"), &read("device"), &read("class"))
+        {
             out.push(f);
         }
     }
@@ -86,7 +89,12 @@ pub fn nvidia_driver_version() -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-pub fn unmanaged_warnings(fns: &[PciFn], managed: &[PciBus], vendors: &[Vendor], driver: Option<&str>) -> Vec<String> {
+pub fn unmanaged_warnings(
+    fns: &[PciFn],
+    managed: &[PciBus],
+    vendors: &[Vendor],
+    driver: Option<&str>,
+) -> Vec<String> {
     let mut out = Vec::new();
     for f in fns {
         if f.class >> 16 != 0x03 || managed.contains(&f.bus) {
@@ -118,7 +126,14 @@ pub fn detect(vendors: &[Vendor]) -> Detection {
     for (i, l) in loaded.iter().enumerate() {
         if let Some(b) = &l.backend {
             match b.devices() {
-                Ok(list) => found.extend(list.into_iter().map(|identity| Found { backend: i, identity })),
+                Ok(list) => {
+                    found.extend(list.into_iter().filter(|id| id.vendor == b.vendor()).map(
+                        |identity| Found {
+                            backend: i,
+                            identity,
+                        },
+                    ))
+                }
                 Err(e) => warnings.push(format!("{}: {e}", l.vendor.key())),
             }
         }
@@ -159,7 +174,12 @@ pub fn short_name(name: &str) -> String {
     n.to_string()
 }
 
-fn pick(list: Vec<Selected>, sel: &Option<Vec<GpuSel>>, max: usize, warnings: &mut Vec<String>) -> Result<Vec<Selected>, String> {
+fn pick(
+    list: Vec<Selected>,
+    sel: &Option<Vec<GpuSel>>,
+    max: usize,
+    warnings: &mut Vec<String>,
+) -> Result<Vec<Selected>, String> {
     let mut out = match sel {
         Some(want) => {
             let mut out = Vec::new();
@@ -179,7 +199,10 @@ fn pick(list: Vec<Selected>, sel: &Option<Vec<GpuSel>>, max: usize, warnings: &m
                             GpuSel::Number(n) => n.to_string(),
                             GpuSel::Bus(b) => b.to_string(),
                         };
-                        return Err(format!("--gpu {what}: no such GPU, {} available", list.len()));
+                        return Err(format!(
+                            "--gpu {what}: no such GPU, {} available",
+                            list.len()
+                        ));
                     }
                 }
             }
@@ -206,7 +229,11 @@ fn pick(list: Vec<Selected>, sel: &Option<Vec<GpuSel>>, max: usize, warnings: &m
     Ok(out)
 }
 
-pub fn select(cfg: &Config, args: &Args, det: &Detection) -> Result<(Vec<Selected>, Vec<String>), String> {
+pub fn select(
+    cfg: &Config,
+    args: &Args,
+    det: &Detection,
+) -> Result<(Vec<Selected>, Vec<String>), String> {
     let mut warnings = Vec::new();
     let vendor_ok = |v: Vendor| args.vendor.is_none_or(|x| x == v);
     let mut list = Vec::new();
@@ -227,7 +254,10 @@ pub fn select(cfg: &Config, args: &Args, det: &Detection) -> Result<(Vec<Selecte
                     vendor: e.vendor,
                     identity: Some(f.identity.clone()),
                     backend: Some(f.backend),
-                    name: e.name.clone().unwrap_or_else(|| short_name(&f.identity.name)),
+                    name: e
+                        .name
+                        .clone()
+                        .unwrap_or_else(|| short_name(&f.identity.name)),
                     metrics: e.metrics.clone(),
                     unavailable: None,
                 }),
@@ -261,7 +291,10 @@ pub fn select(cfg: &Config, args: &Args, det: &Detection) -> Result<(Vec<Selecte
                 && let Some(e) = cfg.gpus.iter().find(|e| e.bus == f.identity.bus)
             {
                 if e.vendor != f.identity.vendor {
-                    warnings.push(format!("[[gpu]] {} rejected: vendor does not match hardware", e.bus));
+                    warnings.push(format!(
+                        "[[gpu]] {} rejected: vendor does not match hardware",
+                        e.bus
+                    ));
                 } else {
                     if let Some(n) = &e.name {
                         s.name = n.clone();
@@ -285,8 +318,16 @@ pub fn select(cfg: &Config, args: &Args, det: &Detection) -> Result<(Vec<Selecte
 
 pub fn arch_note(a: Arch) -> &'static str {
     match a {
-        Arch::Pascal => "first target; GeForce: no ECC, no hotspot or memory temp, no MIG, no NVLink, no locked clocks, no energy counter",
-        Arch::Maxwell | Arch::Volta | Arch::Turing | Arch::Ampere | Arch::Ada | Arch::Hopper | Arch::Blackwell => "listed, untested",
+        Arch::Pascal => {
+            "first target; GeForce: no ECC, no hotspot or memory temp, no MIG, no NVLink, no locked clocks, no energy counter"
+        }
+        Arch::Maxwell
+        | Arch::Volta
+        | Arch::Turing
+        | Arch::Ampere
+        | Arch::Ada
+        | Arch::Hopper
+        | Arch::Blackwell => "listed, untested",
         Arch::Rdna2 | Arch::Rdna3 | Arch::Cdna2 | Arch::Cdna3 => "reserved for the amdsmi backend",
         Arch::Unknown => "unknown architecture",
     }
@@ -380,14 +421,20 @@ mod tests {
     #[test]
     fn manual_mode_keeps_file_order_and_rejects_absent_entries() {
         let d = det(&["0000:01:00.0", "0000:02:00.0"]);
-        let c = manual("[general]\nmode = \"manual\"\n[[gpu]]\npci_bus = \"0000:02:00.0\"\nvendor = \"nvidia\"\nname = \"right\"\n[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"nvidia\"\n");
+        let c = manual(
+            "[general]\nmode = \"manual\"\n[[gpu]]\npci_bus = \"0000:02:00.0\"\nvendor = \"nvidia\"\nname = \"right\"\n[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"nvidia\"\n",
+        );
         let (s, _) = select(&c, &Args::default(), &d).unwrap();
         assert_eq!(s[0].name, "right");
         assert_eq!(s[0].number, 1);
         assert_eq!(s[1].bus.to_string(), "0000:01:00.0");
-        let c = manual("[general]\nmode = \"manual\"\n[[gpu]]\npci_bus = \"0000:05:00.0\"\nvendor = \"nvidia\"\n");
+        let c = manual(
+            "[general]\nmode = \"manual\"\n[[gpu]]\npci_bus = \"0000:05:00.0\"\nvendor = \"nvidia\"\n",
+        );
         assert!(select(&c, &Args::default(), &d).is_err());
-        let c = manual("[general]\nmode = \"manual\"\n[[gpu]]\npci_bus = \"0000:05:00.0\"\nvendor = \"nvidia\"\noptional = true\n[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"nvidia\"\n");
+        let c = manual(
+            "[general]\nmode = \"manual\"\n[[gpu]]\npci_bus = \"0000:05:00.0\"\nvendor = \"nvidia\"\noptional = true\n[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"nvidia\"\n",
+        );
         let (s, w) = select(&c, &Args::default(), &d).unwrap();
         assert_eq!(s.len(), 1);
         assert_eq!(w.len(), 1);
@@ -396,7 +443,9 @@ mod tests {
     #[test]
     fn manual_mode_shows_a_missing_backend_as_unavailable() {
         let d = det(&["0000:01:00.0"]);
-        let c = manual("[general]\nmode = \"manual\"\n[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"nvidia\"\n[[gpu]]\npci_bus = \"0000:03:00.0\"\nvendor = \"amd\"\n");
+        let c = manual(
+            "[general]\nmode = \"manual\"\n[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"nvidia\"\n[[gpu]]\npci_bus = \"0000:03:00.0\"\nvendor = \"amd\"\n",
+        );
         let (s, _) = select(&c, &Args::default(), &d).unwrap();
         assert_eq!(s.len(), 2);
         assert_eq!(s[1].unavailable.as_deref(), Some("backend unavailable"));
@@ -405,14 +454,18 @@ mod tests {
     #[test]
     fn manual_mode_rejects_a_vendor_mismatch() {
         let d = det(&["0000:01:00.0"]);
-        let c = manual("[general]\nmode = \"manual\"\n[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"amd\"\n");
+        let c = manual(
+            "[general]\nmode = \"manual\"\n[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"amd\"\n",
+        );
         assert!(select(&c, &Args::default(), &d).is_err());
     }
 
     #[test]
     fn auto_mode_applies_overrides_by_bus() {
         let d = det(&["0000:01:00.0"]);
-        let c = manual("[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"nvidia\"\nname = \"left\"\nmetrics = [\"util\"]\n");
+        let c = manual(
+            "[[gpu]]\npci_bus = \"0000:01:00.0\"\nvendor = \"nvidia\"\nname = \"left\"\nmetrics = [\"util\"]\n",
+        );
         let (s, _) = select(&c, &Args::default(), &d).unwrap();
         assert_eq!(s[0].name, "left");
         assert_eq!(s[0].metrics, vec![Metric::Util]);
@@ -427,12 +480,16 @@ mod tests {
     #[test]
     fn sysfs_check_reports_unmanaged_gpus() {
         let f = parse_sysfs_entry("0000:01:00.0", "0x10de\n", "0x1b06\n", "0x030000\n").unwrap();
-        let audio = parse_sysfs_entry("0000:01:00.1", "0x10de\n", "0x10ef\n", "0x040300\n").unwrap();
+        let audio =
+            parse_sysfs_entry("0000:01:00.1", "0x10de\n", "0x10ef\n", "0x040300\n").unwrap();
         let w = unmanaged_warnings(&[f, audio], &[], &[Vendor::Nvidia], Some("590.12"));
         assert_eq!(w, vec!["0000:01:00.0 10de:1b06 not handled by driver 590.12; Maxwell, Pascal and Volta need branch 580".to_string()]);
         assert!(unmanaged_warnings(&[f], &[f.bus], &[Vendor::Nvidia], None).is_empty());
         let amd = parse_sysfs_entry("0000:03:00.0", "0x1002", "0x744c", "0x030000").unwrap();
-        assert_eq!(unmanaged_warnings(&[amd], &[], &[Vendor::Nvidia, Vendor::Amd], None).len(), 1);
+        assert_eq!(
+            unmanaged_warnings(&[amd], &[], &[Vendor::Nvidia, Vendor::Amd], None).len(),
+            1
+        );
         assert!(unmanaged_warnings(&[amd], &[], &[Vendor::Nvidia], None).is_empty());
     }
 

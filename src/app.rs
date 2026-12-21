@@ -180,7 +180,11 @@ fn sort_procs(list: &mut [&GpuProcess], sort: Sort) {
 
 impl App {
     pub fn new(gpus: Vec<GpuInfo>, header: Header, warnings: Vec<String>, opts: Options) -> Self {
-        let view = if gpus.len() >= 2 { View::Overview } else { View::Focus };
+        let view = if gpus.len() >= 2 {
+            View::Overview
+        } else {
+            View::Focus
+        };
         Self {
             gpus,
             header,
@@ -352,7 +356,8 @@ impl App {
     }
 
     pub fn on_key(&mut self, k: KeyEvent) -> Effect {
-        let ctrl_c = k.modifiers.contains(KeyModifiers::CONTROL) && matches!(k.code, KeyCode::Char('c') | KeyCode::Char('C'));
+        let ctrl_c = k.modifiers.contains(KeyModifiers::CONTROL)
+            && matches!(k.code, KeyCode::Char('c') | KeyCode::Char('C'));
         if let Some(m) = self.modal.clone() {
             return self.modal_key(m, k.code);
         }
@@ -699,7 +704,15 @@ pub mod tests {
                 snap: GpuSnap::new(GpuState::Ok),
             })
             .collect();
-        let mut s = Sampler::new(slots, None, None, Duration::from_millis(1000), false, true, &[]);
+        let mut s = Sampler::new(
+            slots,
+            None,
+            None,
+            Duration::from_millis(1000),
+            false,
+            true,
+            &[],
+        );
         s.round();
         s.snapshot()
     }
@@ -811,16 +824,35 @@ pub mod tests {
         a.on_key(key(KeyCode::Up));
         assert_eq!(a.on_key(ch('k')), Effect::PrepareKill { pid: 41123 });
         a.kill_ready();
-        assert!(matches!(a.modal, Some(Modal::Kill { pid: 41123, sig: libc::SIGTERM, .. })));
+        assert!(matches!(
+            a.modal,
+            Some(Modal::Kill {
+                pid: 41123,
+                sig: libc::SIGTERM,
+                ..
+            })
+        ));
         assert_eq!(
             a.modal_lines(76),
             vec!["kill 41123 python train.py --epochs 40 on gpu1 with SIGTERM? y/n".to_string()]
         );
         assert_eq!(a.on_key(ch('q')), Effect::None);
-        assert_eq!(a.on_key(ch('y')), Effect::Kill { pid: 41123, sig: libc::SIGTERM });
+        assert_eq!(
+            a.on_key(ch('y')),
+            Effect::Kill {
+                pid: 41123,
+                sig: libc::SIGTERM
+            }
+        );
         assert_eq!(a.on_key(ch('K')), Effect::PrepareKill { pid: 41123 });
         a.kill_ready();
-        assert!(matches!(a.modal, Some(Modal::Kill { sig: libc::SIGKILL, .. })));
+        assert!(matches!(
+            a.modal,
+            Some(Modal::Kill {
+                sig: libc::SIGKILL,
+                ..
+            })
+        ));
         assert_eq!(a.on_key(key(KeyCode::Esc)), Effect::CancelKill);
     }
 
@@ -863,9 +895,15 @@ pub mod tests {
         assert_eq!(plan.action, Action::Power(262_500));
         assert_eq!(
             a.modal_lines(76),
-            vec!["gpu1 GTX 1080 Ti 0000:01:00.0  power 250 -> 263 W  offset +0 -> +0 MHz  y/n".to_string()]
+            vec![
+                "gpu1 GTX 1080 Ti 0000:01:00.0  power 250 -> 263 W  offset +0 -> +0 MHz  y/n"
+                    .to_string()
+            ]
         );
-        assert_eq!(a.on_key(ch('y')), Effect::Send(Command::Clock(0, Action::Power(262_500))));
+        assert_eq!(
+            a.on_key(ch('y')),
+            Effect::Send(Command::Clock(0, Action::Power(262_500)))
+        );
     }
 
     #[test]
