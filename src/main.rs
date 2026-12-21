@@ -1,3 +1,5 @@
+#![cfg_attr(not(any(feature = "nvml", feature = "replay")), allow(dead_code))]
+
 mod app;
 mod args;
 mod backend;

@@ -45,11 +45,11 @@ panic = "abort"
 strip = "symbols"
 
 [package.metadata.deb]
-maintainer = "aetelierxyz"
+maintainer = "convergentist <6808438+convergentist@users.noreply.github.com>"
 section = "utils"
 priority = "optional"
 extended-description = "Terminal dashboard for GPUs on a single Linux host, with an optional setuid helper for clock control."
-depends = "$auto"
+depends = "libc6 (>= 2.28)"
 assets = [
     ["target/release/xgtop", "usr/bin/", "755"],
     ["target/release/xgtop-helper", "usr/libexec/xgtop/", "755"],

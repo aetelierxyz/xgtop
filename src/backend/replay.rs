@@ -345,6 +345,23 @@ mod tests {
     }
 
     #[test]
+    fn the_synthetic_fixture_replays_sixty_distinct_frames() {
+        let text = include_str!("../../tests/replay/synthetic-1080ti.jsonl");
+        let b = ReplayBackend::parse(text).unwrap();
+        let ids = b.devices().unwrap();
+        assert_eq!(ids.len(), 1);
+        assert_eq!(ids[0].bus.to_string(), "0000:01:00.0");
+        let mut d = b.open(&ids[0]).unwrap();
+        let mut power = std::collections::BTreeSet::new();
+        for _ in 0..60 {
+            let mut s = Sample::default();
+            d.sample(MetricSet::FAST, &mut s).unwrap();
+            power.insert(s.power_mw.unwrap());
+        }
+        assert!(power.len() > 50);
+    }
+
+    #[test]
     fn throttle_names_map_back_to_bits() {
         assert_eq!(throttle_mask("none"), 0);
         assert_eq!(

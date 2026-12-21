@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+
+helper=/usr/libexec/xgtop/xgtop-helper
+
+if [ "$1" = purge ] && dpkg-statoverride --list "$helper" >/dev/null; then
+  dpkg-statoverride --remove "$helper"
+fi

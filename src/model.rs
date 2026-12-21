@@ -337,6 +337,7 @@ impl Field {
 pub struct Caps(u64);
 
 impl Caps {
+    #[cfg(any(test, feature = "replay"))]
     pub fn all() -> Self {
         let mut c = Caps(0);
         for f in FIELDS {

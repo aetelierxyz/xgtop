@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+helper=/usr/libexec/xgtop/xgtop-helper
+
+if [ "$1" = configure ]; then
+  getent group xgtop >/dev/null || groupadd --system xgtop
+  if ! dpkg-statoverride --list "$helper" >/dev/null; then
+    dpkg-statoverride --update --add root xgtop 4750 "$helper"
+  fi
+fi

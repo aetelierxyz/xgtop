@@ -103,6 +103,7 @@ fn days_to_civil(z: i64) -> (i64, u32, u32) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
+#[cfg(any(test, feature = "replay"))]
 pub fn civil_to_days(y: i64, m: u32, d: u32) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
@@ -126,6 +127,7 @@ pub fn rfc3339(unix_ms: u64) -> String {
     )
 }
 
+#[cfg(any(test, feature = "replay"))]
 pub fn parse_rfc3339(s: &str) -> Option<u64> {
     let b = s.as_bytes();
     if b.len() < 20

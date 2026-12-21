@@ -1,0 +1,4 @@
+offset_max_mhz = 0
+offset_min_mhz = -200
+allow_uids = []
+allow_locked = false

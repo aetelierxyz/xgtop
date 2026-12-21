@@ -342,3 +342,56 @@ fn main() -> ExitCode {
     let r = logic::run(&cmd, &mut gpu, &mut Sys, &limits, caller);
     emit(&r)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn first() -> (Nvml, String) {
+        let nvml = Nvml::init().expect("NVML");
+        let bus = nvml
+            .device_by_index(0)
+            .and_then(|d| d.pci_info())
+            .expect("GPU 0")
+            .bus_id;
+        (nvml, bus)
+    }
+
+    #[test]
+    #[ignore = "needs an NVIDIA GPU and root"]
+    fn power_limit_round_trip_on_hardware() {
+        let (nvml, bus) = first();
+        let mut gpu = Nv {
+            dev: nvml.device_by_pci_bus_id(bus).unwrap(),
+        };
+        let before = gpu.power_limit().unwrap();
+        let (min, max) = gpu.power_constraints().unwrap();
+        assert!(min <= before && before <= max);
+        let step = gpu.power_default().unwrap() / 20;
+        let target = before
+            .checked_sub(step)
+            .filter(|t| *t >= min)
+            .unwrap_or(before + step)
+            .min(max);
+        gpu.set_power_limit(target).unwrap();
+        let during = gpu.power_limit();
+        let restored = gpu.set_power_limit(before);
+        let after = gpu.power_limit();
+        restored.unwrap();
+        assert_eq!(after.unwrap(), before);
+        assert!(during.unwrap().abs_diff(target) <= 1000);
+    }
+
+    #[test]
+    #[ignore = "needs an NVIDIA GPU and root"]
+    fn probe_answers_on_hardware() {
+        let (nvml, bus) = first();
+        let mut gpu = Nv {
+            dev: nvml.device_by_pci_bus_id(bus.as_str()).unwrap(),
+        };
+        let cmd = logic::parse_args(&[b"probe".to_vec(), bus.into_bytes()]).unwrap();
+        let r = logic::run(&cmd, &mut gpu, &mut Sys, &Limits::default(), 0);
+        assert!(r.ok, "{}", r.line);
+        assert!(r.line.contains("strategy="), "{}", r.line);
+    }
+}

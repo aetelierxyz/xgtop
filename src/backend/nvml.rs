@@ -576,3 +576,41 @@ impl GpuDevice for NvmlDevice {
         Ok(Some(s))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "needs an NVIDIA GPU"]
+    fn nvml_lists_and_samples_every_gpu() {
+        let b = NvmlBackend::new().expect("NVML");
+        assert!(b.version().driver.is_some());
+        let ids = b.devices().unwrap();
+        assert!(!ids.is_empty());
+        for id in &ids {
+            let mut d = b.open(id).unwrap();
+            assert_eq!(d.identity().bus, id.bus);
+            let mut s = Sample::default();
+            d.sample(MetricSet::ALL, &mut s).unwrap();
+            let bus = &id.bus;
+            assert!(s.util.is_some(), "{bus} util");
+            assert!(
+                s.vram_used.is_some() && s.vram_total.is_some(),
+                "{bus} vram"
+            );
+            assert!(
+                s.power_mw.is_some() && s.power_limit_mw.is_some(),
+                "{bus} power"
+            );
+            assert!(s.temp_c.is_some(), "{bus} temp");
+            assert!(s.clk_gr.is_some() && s.clk_mem.is_some(), "{bus} clocks");
+            assert!(s.pcie_gen.is_some() && s.pcie_width.is_some(), "{bus} pcie");
+            assert!(s.throttle.is_some(), "{bus} throttle");
+            let mut p = Vec::new();
+            d.processes(&mut p).unwrap();
+            let mut e = Vec::new();
+            d.events(&mut e).unwrap();
+        }
+    }
+}
