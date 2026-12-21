@@ -49,51 +49,77 @@ enum Exit {
 fn main() -> ExitCode {
     let args = match args::parse(std::env::args().skip(1)) {
         Ok(a) => a,
-        Err(ArgError::Help) => {
-            println!("{}", args::USAGE);
-            return ExitCode::SUCCESS;
-        }
-        Err(ArgError::Version) => {
-            print_version();
-            return ExitCode::SUCCESS;
-        }
+        Err(ArgError::Help) => return write_out(&format!("{}\n", args::USAGE)),
+        Err(ArgError::Version) => return print_version(),
         Err(ArgError::Usage(m)) => {
-            eprintln!("xgtop: {m}");
-            eprintln!("{}", args::USAGE);
+            warn(&m);
+            stderr_line(args::USAGE);
             return ExitCode::from(EXIT_USAGE);
         }
     };
     match run(args) {
         Ok(code) => code,
         Err(e) => {
-            eprintln!("xgtop: {e}");
+            warn(&e);
             ExitCode::from(EXIT_RUNTIME)
         }
     }
 }
 
-fn print_version() {
-    println!(
-        "xgtop {} {} {}",
+fn exit_for(e: io::Error) -> ExitCode {
+    if e.kind() == io::ErrorKind::BrokenPipe {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(EXIT_RUNTIME)
+    }
+}
+
+fn emit(text: &str) -> io::Result<()> {
+    let mut out = io::stdout().lock();
+    out.write_all(text.as_bytes())?;
+    out.flush()
+}
+
+fn write_out(text: &str) -> ExitCode {
+    emit(text).map_or_else(exit_for, |()| ExitCode::SUCCESS)
+}
+
+fn stderr_line(text: &str) {
+    let mut err = io::stderr().lock();
+    let _ = writeln!(err, "{text}");
+}
+
+fn warn(text: &str) {
+    stderr_line(&format!("xgtop: {text}"));
+}
+
+fn print_version() -> ExitCode {
+    let head = format!(
+        "xgtop {} {} {}\n",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::ARCH,
         std::env::consts::OS
     );
+    if let Err(e) = emit(&head) {
+        return exit_for(e);
+    }
+    let mut text = String::new();
     for l in backend::load(&[Vendor::Nvidia]) {
         match (l.backend, l.error) {
             (Some(b), _) => {
                 let v = b.version();
-                println!(
-                    "nvml {}  driver {}  cuda {}",
+                text.push_str(&format!(
+                    "nvml {}  driver {}  cuda {}\n",
                     fmt::opt(v.library),
                     fmt::opt(v.driver),
                     fmt::opt(v.cuda)
-                );
+                ));
             }
-            (None, Some(e)) => println!("nvml: {e}"),
+            (None, Some(e)) => text.push_str(&format!("nvml: {e}\n")),
             (None, None) => {}
         }
     }
+    write_out(&text)
 }
 
 fn load_config(args: &Args) -> Result<Config, String> {
@@ -114,7 +140,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
     let cfg = load_config(&args)?;
     let tui = !(args.list || args.detect || args.once);
     if tui && !term::is_interactive() {
-        eprintln!("xgtop: stdin and stdout must be a terminal");
+        warn("stdin and stdout must be a terminal");
         return Ok(ExitCode::from(EXIT_USAGE));
     }
     if tui {
@@ -240,20 +266,12 @@ fn open_slots(selected: &[Selected], det: &Detection) -> Vec<Slot> {
 }
 
 fn no_gpu(det: &Detection) {
-    eprintln!("xgtop: no GPU found");
+    warn("no GPU found");
     if let Some(e) = det.error_for(Vendor::Nvidia) {
-        eprintln!("xgtop: nvml: {e}");
+        warn(&format!("nvml: {e}"));
     }
     for w in &det.warnings {
-        eprintln!("xgtop: {w}");
-    }
-}
-
-fn write_out(text: &str) -> ExitCode {
-    let mut out = io::stdout().lock();
-    match out.write_all(text.as_bytes()).and_then(|_| out.flush()) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(_) => ExitCode::from(EXIT_RUNTIME),
+        warn(w);
     }
 }
 
@@ -422,7 +440,7 @@ fn list(args: &Args, det: &Detection) -> ExitCode {
     }
     let code = write_out(&out);
     if found.is_empty() {
-        eprintln!("xgtop: no GPU found");
+        warn("no GPU found");
         return ExitCode::from(EXIT_NO_GPU);
     }
     code
@@ -433,7 +451,7 @@ fn detect_cmd(cfg: &Config, args: &Args, det: &Detection) -> Result<ExitCode, St
     c.mode = Mode::Auto;
     let (selected, warnings) = detect::select(&c, args, det)?;
     for w in &warnings {
-        eprintln!("xgtop: {w}");
+        warn(w);
     }
     if selected.is_empty() {
         no_gpu(det);
@@ -468,18 +486,17 @@ fn detect_cmd(cfg: &Config, args: &Args, det: &Detection) -> Result<ExitCode, St
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
-    eprintln!("xgtop: wrote {}", path.display());
+    warn(&format!("wrote {}", path.display()));
     Ok(ExitCode::SUCCESS)
 }
 
 fn restore_all() -> ExitCode {
     let bases = clock::baselines();
     if bases.is_empty() {
-        println!("no clock baselines in {}", clock::BASELINE_DIR);
-        return ExitCode::SUCCESS;
+        return write_out(&format!("no clock baselines in {}\n", clock::BASELINE_DIR));
     }
     let Some(h) = clock::find_helper() else {
-        eprintln!("xgtop: helper not installed");
+        warn("helper not installed");
         return ExitCode::from(EXIT_RUNTIME);
     };
     let mut ok = true;
@@ -487,15 +504,15 @@ fn restore_all() -> ExitCode {
         match clock::run_helper(&h, &["restore".into(), b.to_string()], HELPER_TIMEOUT) {
             Ok(Reply::Ok(kv)) => {
                 let kv: Vec<String> = kv.iter().map(|(k, v)| format!("{k}={v}")).collect();
-                println!("{b} restored {}", kv.join(" "));
+                let _ = emit(&format!("{b} restored {}\n", kv.join(" ")));
             }
             Ok(Reply::Err(c, t)) => {
                 ok = false;
-                println!("{b} err {c} {t}");
+                let _ = emit(&format!("{b} err {c} {t}\n"));
             }
             Err(e) => {
                 ok = false;
-                println!("{b} {e}");
+                let _ = emit(&format!("{b} {e}\n"));
             }
         }
     }
