@@ -1,0 +1,13 @@
+[package]
+name = "xgtop-helper"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Setuid helper that applies GPU power and clock settings for xgtop"
+publish = false
+
+[dependencies]
+libc = "0.2"
+nvml-wrapper = "0.13"

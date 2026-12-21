@@ -1,0 +1,225 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: never
+  GLIBC_FLOOR: "2.28"
+  ZIGLANG: "0.13.0"
+  CARGO_ZIGBUILD: "0.25.1"
+  CARGO_DEB: "3.8.0"
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+
+      - name: Format
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Clippy with replay
+        run: cargo clippy --workspace --all-targets --locked --features replay -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace --locked --features replay
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            max_xgtop: 1300000
+            max_helper: 549000
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            max_xgtop: 1116000
+            max_helper: 462000
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+          key: ${{ matrix.target }}
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install zig, cargo-zigbuild and cargo-deb
+        run: |
+          python -m pip install "ziglang==${ZIGLANG}" "cargo-zigbuild==${CARGO_ZIGBUILD}"
+          cargo install --locked "cargo-deb@${CARGO_DEB}"
+
+      - name: Build
+        run: cargo zigbuild --release --locked --workspace --target "${TARGET}.${GLIBC_FLOOR}"
+
+      - name: GLIBC floor
+        run: |
+          for b in xgtop xgtop-helper; do
+            max=$(readelf -W -V "target/${TARGET}/release/$b" | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1)
+            echo "$b needs GLIBC_${max}"
+            test "$(printf '%s\n%s\n' "$max" "$GLIBC_FLOOR" | sort -V | tail -1)" = "$GLIBC_FLOOR"
+          done
+
+      - name: Size guard
+        run: |
+          check() {
+            size=$(stat -c %s "target/${TARGET}/release/$1")
+            echo "$1: ${size} bytes, limit $2" | tee -a "$GITHUB_STEP_SUMMARY"
+            test "$size" -le "$2"
+          }
+          check xgtop ${{ matrix.max_xgtop }}
+          check xgtop-helper ${{ matrix.max_helper }}
+
+      - name: Smoke
+        run: |
+          dir="target/${TARGET}/release"
+          version=$(cargo pkgid -p xgtop | sed 's/.*[#@]//')
+          "$dir/xgtop" --help > /dev/null
+          got=$("$dir/xgtop" --version | head -1 | cut -d' ' -f1-2)
+          test "$got" = "xgtop ${version}"
+          out=$("$dir/xgtop-helper" || true)
+          case "$out" in
+            "err usage "*) ;;
+            *) echo "$out"; exit 1 ;;
+          esac
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp "target/${TARGET}/release/xgtop" "dist/xgtop-${TARGET}"
+          cp "target/${TARGET}/release/xgtop-helper" "dist/xgtop-helper-${TARGET}"
+          cargo deb -p xgtop --no-build --no-strip --target "${TARGET}" -o dist/
+          cd dist
+          for f in *; do sha256sum "$f" > "$f.sha256"; done
+          ls -l
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+
+  install:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist
+
+      - name: install.sh on glibc 2.28
+        run: |
+          docker run --rm -v "$PWD:/src:ro" mirror.gcr.io/library/almalinux:8 sh -euc '
+            useradd -m ci
+            XGTOP_BASE=file:///src/dist XGTOP_PREFIX=/usr/local/bin SUDO_USER=ci sh /src/install.sh --with-helper
+            xgtop --version
+            test "$(stat -c "%U:%G %a" /usr/local/libexec/xgtop/xgtop-helper)" = "root:xgtop 4750"
+            id -nG ci | grep -qw xgtop
+            test -f /etc/xgtop/helper.toml
+            out=$(su ci -c "/usr/local/libexec/xgtop/xgtop-helper probe 0000:01:00.0" || true)
+            case "$out" in
+              "err nvml "*) ;;
+              *) echo "$out"; exit 1 ;;
+            esac
+          '
+
+      - name: .deb on Ubuntu 22.04
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" mirror.gcr.io/library/ubuntu:22.04 sh -euc '
+            dpkg -i /dist/xgtop_*.deb
+            xgtop --version
+            test "$(stat -c "%U:%G %a" /usr/libexec/xgtop/xgtop-helper)" = "root:xgtop 4750"
+            test -f /etc/xgtop/helper.toml
+            dpkg --purge xgtop
+            ! dpkg-statoverride --list /usr/libexec/xgtop/xgtop-helper
+          '
+
+  budget:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+
+      - name: Build with replay
+        run: cargo build --release --locked --features replay
+
+      - name: 6 GPUs, 1 Hz, 60 s
+        env:
+          XGTOP: target/release/xgtop
+          BUDGET_SECS: "60"
+          MAX_CPU: "3"
+          MAX_RSS_MIB: "25"
+        run: |
+          scripts/fleet.sh 6 > "$RUNNER_TEMP/fleet6.jsonl"
+          scripts/budget.sh --replay "$RUNNER_TEMP/fleet6.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"

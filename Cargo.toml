@@ -1,0 +1,60 @@
+[workspace]
+members = [".", "helper"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT"
+repository = "https://github.com/aetelierxyz/xgtop"
+
+[package]
+name = "xgtop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Terminal dashboard for GPUs on a single Linux host"
+readme = "README.md"
+keywords = ["tui", "gpu", "monitoring", "nvidia", "nvml"]
+categories = ["command-line-utilities", "os::linux-apis"]
+exclude = [".github/", ".gitignore"]
+publish = false
+
+[features]
+default = ["nvml"]
+nvml = ["dep:nvml-wrapper"]
+amdsmi = []
+replay = ["dep:serde_json"]
+
+[dependencies]
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
+libc = "0.2"
+nvml-wrapper = { version = "0.13", optional = true }
+serde = { version = "1", features = ["derive"] }
+toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
+serde_json = { version = "1", optional = true }
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+[package.metadata.deb]
+maintainer = "convergentist <6808438+convergentist@users.noreply.github.com>"
+section = "utils"
+priority = "optional"
+extended-description = "Terminal dashboard for GPUs on a single Linux host, with an optional setuid helper for clock control."
+depends = "libc6 (>= 2.28)"
+assets = [
+    ["target/release/xgtop", "usr/bin/", "755"],
+    ["target/release/xgtop-helper", "usr/libexec/xgtop/", "755"],
+    ["packaging/helper.toml", "etc/xgtop/helper.toml", "644"],
+    ["README.md", "usr/share/doc/xgtop/README.md", "644"],
+]
+conf-files = ["/etc/xgtop/helper.toml"]
+maintainer-scripts = "packaging/debian/"
