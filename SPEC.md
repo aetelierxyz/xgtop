@@ -152,7 +152,7 @@ Top 10 metric groups per GPU. The key is used in config `metrics = [...]`, in `-
 | 5 | `temp` | GPU C, slowdown and shutdown thresholds | `temperature(Gpu)`, `temperature_threshold` | GPU edge only. No hotspot, no memory temp |
 | 6 | `clocks` | graphics, SM, memory MHz, current / max, P-state | `clock_info`, `max_clock_info`, `performance_state` | yes |
 | 7 | `fan` | % per fan, RPM where available | `num_fans`, `fan_speed`, `fan_speed_rpm` | % yes, RPM probed |
-| 8 | `procs` | PID, user, type C/G, VRAM, SM %, CPU %, RSS, command | `running_compute_processes_v2`, `running_graphics_processes_v2`, `process_utilization_stats`, `/proc/<pid>/stat`, `/proc/<pid>/statm` | yes |
+| 8 | `procs` | PID, user, type C/G, VRAM, SM %, CPU %, RSS, command | `running_compute_processes`, `running_graphics_processes`, `process_utilization_stats`, `/proc/<pid>/stat`, `/proc/<pid>/statm` | yes |
 | 9 | `pcie` | link gen x width current / max, RX and TX MB/s, replay counter | `current_pcie_link_gen/width`, `max_pcie_link_gen/width`, `pcie_throughput`, `pcie_replay_counter` | Gen3 x16, throughput yes |
 | 10 | `throttle` | active reasons, violation ms per interval, last critical Xid, ECC | `current_throttle_reasons`, `supported_throttle_reasons`, `violation_status`, `register_events(CRITICAL_XID_ERROR)`, `total_ecc_errors` | reasons yes. Violation and Xid probed. ECC `--` |
 
