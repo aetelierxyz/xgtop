@@ -1,0 +1,26 @@
+  xgtop  ultradian-server  driver 580.95.05  cuda 13.0  gpus 1
+  Ubuntu 24.04.3 LTS 6.8.0-90-generic x86_64  nvml 12.580.95.05
+  load 0.95 0.34 0.18  psi cpu 0.00 mem 0.00 io 2.79  ram 13%  disk-io 4%
+┌──────────────────────────────────────── gpu1 GTX 1080 Ti 0000:01:00.0 pascal ┐
+│ util      [██████████████████░░░░░░░░░░░░]  61%  enc 0%  dec 0%              │
+│ vram      [███████░░░░░░░░░░░░░░░░░░░░░░░]  24%  2.6 / 11.0 GiB              │
+│ mem-busy  [█████░░░░░░░░░░░░░░░░░░░░░░░░░]  17%  time reading/writing        │
+│ power     [████████████████░░░░░░░░░░░░░░]  54%  136 / 250 W                 │
+│ temp      [████████████████████░░░░░░░░░░]  67%  61 C  slow 91  shut 96      │
+│ fan       [███████████░░░░░░░░░░░░░░░░░░░]  38%  RPM --                      │
+│ clocks    gr 1683/1911  sm 1683/1911  mem 5505/5505 MHz  P2                  │
+│ pcie      gen3 x16 of gen3 x16  rx 412 tx 37 MB/s (20 ms)  replay 0          │
+│ throttle  none  viol pwr 0 ms  sync 0 ms  xid --  ecc --                     │
+│ ctl       offset+power  pl 250 W  off +0 MHz  persist on                     │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────── processes gpu1  sort vram ┐
+│     PID USER     T  VRAM   SM   CPU   RSS  COMMAND                           │
+│ > 41123 dev      C  2.4G  58%  102%  3.1G  python train.py --epochs 40       │
+│    1711 root     G  112M   0%    1%   88M  /usr/lib/xorg/Xorg                │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+  q quit  1-6 gpu  tab view  k kill  +/- clock  = reset  ? help

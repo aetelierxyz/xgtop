@@ -107,7 +107,7 @@ pub fn gtx1080ti(bus: &str, index: u32) -> FakeGpu {
         util: Some(61),
         enc: Some(0),
         dec: Some(0),
-        vram_used: Some(gib * 26 / 10),
+        vram_used: Some(gib * 2645 / 1000),
         vram_total: Some(gib * 11),
         mem_busy: Some(17),
         power_mw: Some(136_000),
@@ -144,13 +144,13 @@ pub fn gtx1080ti(bus: &str, index: u32) -> FakeGpu {
         vf_offset_mhz: Some(0),
         persistence: Some(true),
     };
-    let mut train = GpuProcess::new(41123, ProcKind::Compute, Some(gib * 24 / 10));
+    let mut train = GpuProcess::new(41123, ProcKind::Compute, Some(gib * 245 / 100));
     train.sm = Some(58);
     train.uid = Some(1000);
     train.user = "dev".into();
     train.command = "python train.py --epochs 40".into();
     train.cpu_pct = Some(102);
-    train.rss = Some(gib * 31 / 10);
+    train.rss = Some(gib * 315 / 100);
     let mut xorg = GpuProcess::new(1711, ProcKind::Graphics, Some(112 << 20));
     xorg.sm = Some(0);
     xorg.uid = Some(0);

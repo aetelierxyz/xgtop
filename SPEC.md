@@ -489,7 +489,7 @@ Temperature bar: current over the slowdown threshold.
 
 ```
 ┌────────────────── > gpu2 GTX 1080 Ti 0000:02:00.0 ┐
-│ util [███████░░░░░]  61%  vram [██░░░░░░]  24%    │
+│ util [███████░░░░░]  61%  vram [█░░░░░░░]  24%    │
 │ power 136/250 W  temp 61 C  fan 38%  gr 1683      │
 │ pcie gen3 x16  rx 412 tx 37 MB/s  thr none  P2    │
 └───────────────────────────────────────────────────┘

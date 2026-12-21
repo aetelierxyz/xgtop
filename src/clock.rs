@@ -236,7 +236,7 @@ fn executable(p: &Path) -> bool {
     unsafe { libc::access(c.as_ptr(), libc::X_OK) == 0 }
 }
 
-pub fn run_helper(path: &Path, args: &[String]) -> Result<Reply, String> {
+pub fn run_helper(path: &Path, args: &[String], timeout: Duration) -> Result<Reply, String> {
     let mut child = Command::new(path)
         .args(args)
         .env_clear()
@@ -249,7 +249,7 @@ pub fn run_helper(path: &Path, args: &[String]) -> Result<Reply, String> {
     loop {
         match child.try_wait() {
             Ok(Some(_)) => break,
-            Ok(None) if start.elapsed() < HELPER_TIMEOUT => std::thread::sleep(Duration::from_millis(10)),
+            Ok(None) if start.elapsed() < timeout => std::thread::sleep(Duration::from_millis(10)),
             Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
